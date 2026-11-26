@@ -117,6 +117,40 @@ Langfuse 是一个 **开源 AI 工程平台**，专注于 **AI 代理评估与�
 
 请参阅 [自托管文档](https://langfuse.com/self-hosting) 了解更多关于架构和配置选项的信息。
 
+#### 从阿里云 ACR 拉取镜像并部署
+
+在安装了 Docker 和 Compose 的部署机上进入仓库根目录，首次部署前登录 ACR。将示例域名替换成你的实例域名，按提示输入镜像仓库密码。
+
+```bash
+docker login crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com --username '你的 ACR 用户名'
+```
+
+将以下镜像设置写入项目根目录的 `.env`，并使用 ACR 中实际的域名、命名空间和标签。
+
+```dotenv
+ACR_IMAGE_ROOT=crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com/your-namespace
+ACR_IMAGE_PLATFORM=linux/amd64
+ACR_LANGFUSE_TAG=4-20261109-amd64
+ACR_CLICKHOUSE_TAG=26.3.62.3-amd64
+ACR_MINIO_TAG=20261109-amd64
+ACR_REDIS_TAG=7-20261109-amd64
+ACR_POSTGRES_TAG=17-20261109-amd64
+```
+
+新部署还需在 `.env` 中设置以下运行参数。升级已有部署时，沿用原有的 `.env` 和 Compose 项目名，以便容器继续访问原来的数据卷。
+
+- 将 `NEXTAUTH_URL` 设置为用户访问 Langfuse 的地址，例如 `https://langfuse.example.com`。跨机器使用媒体上传时，将 `LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT` 设置为浏览器可访问的 MinIO 地址。
+- 分别用 `openssl rand -hex 32` 生成 `NEXTAUTH_SECRET`、`SALT` 和 `ENCRYPTION_KEY`。
+- 为 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_AUTH` 和 `MINIO_ROOT_PASSWORD` 设置独立的随机密码。让 `DATABASE_URL` 使用新的 Postgres 密码，例如 `postgresql://postgres:<密码>@postgres:5432/postgres`。将 `LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY`、`LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY` 和 `LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY` 都设为 MinIO 密码。
+
+部署和更新使用同一条命令。Compose 会从 ACR 拉取镜像并等待容器运行或通过已配置的健康检查。
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.acr.yml up -d --pull always --no-build --wait --wait-timeout 600
+```
+
+启动后访问 `NEXTAUTH_URL`，或在部署机上运行 `curl -fsS http://127.0.0.1:3000/api/public/health` 检查 Web 服务。更新应用时，先将同一版本的 `langfuse`、`langfuse-worker` 和 `ai-gateway` 镜像推送到 ACR 并使用同一个标签，再更新 `ACR_LANGFUSE_TAG`。
+
 > [!TIP]
 > **正在自托管 Langfuse？** 订阅 [自托管更新列表](https://langfuse.com/self-hosting#subscribe)，通过邮件获取开源 Langfuse 的重要功能和新版本发布信息——仅限自托管更新，没有营销内容。
 

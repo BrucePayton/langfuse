@@ -1,0 +1,26 @@
+# Use with docker-compose.yml. Image names are relative to the ACR namespace.
+x-acr-platform: &acr-platform
+  platform: ${ACR_IMAGE_PLATFORM:-linux/amd64}
+
+services:
+  langfuse-web:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+  langfuse-worker:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse-worker:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+  langfuse-ai-gateway:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/ai-gateway:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+  clickhouse:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/clickhouse-server:${ACR_CLICKHOUSE_TAG:?Set ACR_CLICKHOUSE_TAG}
+  minio:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:?Set ACR_MINIO_TAG}
+  redis:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/redis:${ACR_REDIS_TAG:?Set ACR_REDIS_TAG}
+  postgres:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/postgres:${ACR_POSTGRES_TAG:?Set ACR_POSTGRES_TAG}
