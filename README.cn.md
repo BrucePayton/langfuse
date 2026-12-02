@@ -131,6 +131,8 @@ docker login crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com --username '你的 A
 ACR_IMAGE_ROOT=crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com/your-namespace
 ACR_IMAGE_PLATFORM=linux/amd64
 ACR_LANGFUSE_TAG=4-20261109-amd64
+# 可选。Web 镜像默认使用 ${ACR_LANGFUSE_TAG}-langfuse。
+# ACR_LANGFUSE_WEB_TAG=4-20261109-amd64-langfuse
 ACR_CLICKHOUSE_TAG=26.3.62.3-amd64
 ACR_MINIO_TAG=20261109-amd64
 ACR_REDIS_TAG=7-20261109-amd64
@@ -139,17 +141,27 @@ ACR_POSTGRES_TAG=17-20261109-amd64
 
 新部署还需在 `.env` 中设置以下运行参数。升级已有部署时，沿用原有的 `.env` 和 Compose 项目名，以便容器继续访问原来的数据卷。
 
-- 将 `NEXTAUTH_URL` 设置为用户访问 Langfuse 的地址，例如 `https://langfuse.example.com`。跨机器使用媒体上传时，将 `LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT` 设置为浏览器可访问的 MinIO 地址。
+- 将 `NEXTAUTH_URL` 设置为用户访问 Langfuse 的协议、域名和端口，例如 `http://langfuse.example.com:3000`，末尾省略路径和斜杠。Compose 会为 Web 登录和 Worker 链接追加各自的路径。跨机器使用媒体上传时，将 `LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT` 设置为浏览器可访问的 MinIO 地址。
 - 分别用 `openssl rand -hex 32` 生成 `NEXTAUTH_SECRET`、`SALT` 和 `ENCRYPTION_KEY`。
 - 为 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_AUTH` 和 `MINIO_ROOT_PASSWORD` 设置独立的随机密码。让 `DATABASE_URL` 使用新的 Postgres 密码，例如 `postgresql://postgres:<密码>@postgres:5432/postgres`。将 `LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY`、`LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY` 和 `LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY` 都设为 MinIO 密码。
 
-部署和更新使用同一条命令。Compose 会从 ACR 拉取镜像并等待容器运行或通过已配置的健康检查。
+首次启用 `/langfuse` 或升级 Web 版本时，在具备镜像推送权限的构建机上构建并推送 Web 镜像。Next.js 会在构建时把前缀写入服务端路由和浏览器资源路径。
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.acr.yml build --push langfuse-web
+```
+
+构建机和部署机应使用相同的 Web 镜像标签。升级全部服务时，先推送与 Web 同版本的 `langfuse-worker` 和 `ai-gateway`，再更新部署机的 `ACR_LANGFUSE_TAG`。如果显式设置了 `ACR_LANGFUSE_WEB_TAG`，也要更新它。
+
+在部署机执行以下命令，从 ACR 拉取镜像并等待健康检查通过。
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.acr.yml up -d --pull always --no-build --wait --wait-timeout 600
 ```
 
-启动后访问 `NEXTAUTH_URL`，或在部署机上运行 `curl -fsS http://127.0.0.1:3000/api/public/health` 检查 Web 服务。更新应用时，先将同一版本的 `langfuse`、`langfuse-worker` 和 `ai-gateway` 镜像推送到 ACR 并使用同一个标签，再更新 `ACR_LANGFUSE_TAG`。
+启动后访问 `http://langfuse.example.com:3000/langfuse`。SDK 的服务根地址也使用该地址。可以在部署机上运行 `curl -fsS http://127.0.0.1:3000/langfuse/api/public/health` 检查 Web 服务。
+
+同一个 Web 端口提供项目级 MCP 工具，端点为 `/langfuse/api/public/mcp`。参阅 [MCP 配置文档](docs/mcp-acr.md)。
 
 > [!TIP]
 > **正在自托管 Langfuse？** 订阅 [自托管更新列表](https://langfuse.com/self-hosting#subscribe)，通过邮件获取开源 Langfuse 的重要功能和新版本发布信息——仅限自托管更新，没有营销内容。

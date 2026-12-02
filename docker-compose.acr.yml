@@ -5,13 +5,40 @@ x-acr-platform: &acr-platform
 services:
   langfuse-web:
     <<: *acr-platform
-    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse:${ACR_LANGFUSE_WEB_TAG:-${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}-langfuse}
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        NEXT_PUBLIC_BASE_PATH: &langfuse-base-path /langfuse
+    environment:
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse/api/auth
+      NEXTAUTH_URL_INTERNAL: http://langfuse-web:3000/langfuse/api/auth
+      NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3000/langfuse/api/public/health', { redirect: 'error' })
+          .then(response => process.exit(response.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
   langfuse-worker:
     <<: *acr-platform
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse-worker:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+    environment:
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse
+      NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
   langfuse-ai-gateway:
     <<: *acr-platform
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/ai-gateway:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+    environment:
+      LANGFUSE_AI_GATEWAY_WEB_URL: ${LANGFUSE_AI_GATEWAY_SERVICE_KEY:+http://langfuse-web:3000/langfuse}
   clickhouse:
     <<: *acr-platform
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/clickhouse-server:${ACR_CLICKHOUSE_TAG:?Set ACR_CLICKHOUSE_TAG}
