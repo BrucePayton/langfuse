@@ -105,6 +105,7 @@ import {
 } from "@/src/features/mcp/server/dashboardWidgets/tools/dashboardCrud";
 
 // Import MCP tool handlers directly
+import { handleDiagnoseTrace } from "@/src/features/mcp/server/observations/tools/diagnoseTrace";
 import {
   getObservationTool,
   handleGetObservation,
@@ -1452,6 +1453,107 @@ describe("MCP Read Tools", () => {
       ),
     ).rejects.toThrow();
   });
+  maybeEventsTable("diagnoseTrace", () => {
+    it("summarizes nested errors and prompt versions within the authenticated project", async () => {
+      const setup = await createMcpTestSetup();
+      const other = await createMcpTestSetup();
+      const projectId = setup.context.projectId;
+      const traceId = randomUUID();
+      const parent = createObservationEvent({
+        projectId,
+        traceId,
+        type: "SPAN",
+      });
+      const generation = createObservationEvent({
+        projectId,
+        traceId,
+        parentObservationId: parent.span_id,
+        input: "private question",
+        output: "private answer",
+      });
+      await createEventsCh([
+        { ...parent, level: "ERROR" },
+        {
+          ...generation,
+          level: "ERROR",
+          status_message: "private provider error",
+          prompt_name: "qa",
+          prompt_version: 3,
+        },
+        {
+          ...createObservationEvent({ projectId, traceId }),
+          type: "RETRIEVER",
+        },
+      ]);
+
+      const input = { traceId, ...observationWindow };
+      expect(
+        await findCallableTool("diagnoseTrace", setup.context),
+      ).toBeDefined();
+      const result = await handleDiagnoseTrace(input, setup.context);
+      expect(result).toMatchObject({
+        traceId,
+        status: "error_observed",
+        observationsExamined: 3,
+        truncated: false,
+        errorEvidence: [
+          {
+            observationId: generation.span_id,
+            type: "GENERATION",
+            latencyMs: 1000,
+            url: buildObservationUrl({
+              projectId,
+              traceId,
+              observationId: generation.span_id,
+            }),
+          },
+        ],
+        promptVersions: [{ name: "qa", version: 3 }],
+      });
+      expect(containsStringValue(result, "private")).toBe(false);
+      expect(await handleDiagnoseTrace(input, other.context)).toMatchObject({
+        status: "no_data",
+        observationsExamined: 0,
+      });
+    });
+
+    it("marks large traces without recorded errors as incomplete", async () => {
+      const setup = await createMcpTestSetup();
+      const traceId = randomUUID();
+      await createEventsCh(
+        Array.from({ length: 101 }, () =>
+          createObservationEvent({
+            projectId: setup.context.projectId,
+            traceId,
+          }),
+        ),
+      );
+      const result = await handleDiagnoseTrace(
+        { traceId, ...observationWindow },
+        setup.context,
+      );
+      expect(result).toMatchObject({
+        status: "no_explicit_error",
+        observationsExamined: 100,
+        truncated: true,
+        errorEvidence: [],
+      });
+    });
+
+    it("rejects time ranges longer than 14 days", async () => {
+      await expect(
+        handleDiagnoseTrace(
+          {
+            traceId: randomUUID(),
+            fromStartTime: "2026-01-01T00:00:00Z",
+            toStartTime: "2026-01-15T00:00:00.001Z",
+          },
+          mockServerContext(),
+        ),
+      ).rejects.toThrow(/maximum range of 14 days/i);
+    });
+  });
+
   describe("observation time bounds", () => {
     it.each([true, false])(
       "should reject startTime filters with explicit type: %s",

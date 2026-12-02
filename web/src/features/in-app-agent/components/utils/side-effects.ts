@@ -117,6 +117,7 @@ const IN_APP_AGENT_TOOL_TRPC_INVALIDATION_TARGETS = {
   langfuse_deleteModel: ["models"],
   langfuse_listLlmConnections: [],
   langfuse_listObservations: [],
+  langfuse_diagnoseTrace: [],
   langfuse_getObservation: [],
   langfuse_getObservationFieldSchema: [],
   langfuse_getObservationFilterSchema: [],

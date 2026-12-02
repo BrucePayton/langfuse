@@ -1,4 +1,5 @@
 import type { McpFeatureModule } from "../tools";
+import { diagnoseTraceTool, handleDiagnoseTrace } from "./tools/diagnoseTrace";
 import {
   getObservationTool,
   handleGetObservation,
@@ -26,6 +27,10 @@ export const observationsFeature = {
   description:
     "Inspect traces, generations, spans, events, and other observations in Langfuse",
   tools: [
+    {
+      definition: diagnoseTraceTool,
+      handler: handleDiagnoseTrace,
+    },
     {
       definition: listObservationsTool,
       handler: handleListObservations,
