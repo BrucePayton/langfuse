@@ -1,6 +1,0 @@
-[Unit]
-Description=Record a failed Langfuse ACR deployment
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/logger -p daemon.err -t langfuse-acr-update "Deployment failed. Inspect journalctl -u langfuse-acr-update.service and /var/lib/langfuse-acr/state.json."

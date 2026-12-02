@@ -1,9 +1,0 @@
-[Unit]
-Description=Check Langfuse ACR for a stable release
-
-[Timer]
-OnBootSec=5min
-OnUnitInactiveSec=5min
-
-[Install]
-WantedBy=timers.target

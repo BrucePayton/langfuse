@@ -130,9 +130,6 @@ docker login crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com --username '你的 A
 ```dotenv
 ACR_IMAGE_ROOT=crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com/your-namespace
 ACR_IMAGE_PLATFORM=linux/amd64
-ACR_LANGFUSE_TAG=4-20261109-amd64
-# 可选。Web 镜像默认使用 ${ACR_LANGFUSE_TAG}-langfuse。
-# ACR_LANGFUSE_WEB_TAG=4-20261109-amd64-langfuse
 ACR_CLICKHOUSE_TAG=26.3.62.3-amd64
 ACR_MINIO_TAG=20261109-amd64
 ACR_REDIS_TAG=7-20261109-amd64
@@ -145,25 +142,17 @@ ACR_POSTGRES_TAG=17-20261109-amd64
 - 分别用 `openssl rand -hex 32` 生成 `NEXTAUTH_SECRET`、`SALT` 和 `ENCRYPTION_KEY`。
 - 为 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_AUTH` 和 `MINIO_ROOT_PASSWORD` 设置独立的随机密码。让 `DATABASE_URL` 使用新的 Postgres 密码，例如 `postgresql://postgres:<密码>@postgres:5432/postgres`。将 `LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY`、`LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY` 和 `LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY` 都设为 MinIO 密码。
 
-首次启用 `/langfuse` 或升级 Web 版本时，在具备镜像推送权限的构建机上构建并推送 Web 镜像。Next.js 会在构建时把前缀写入服务端路由和浏览器资源路径。
+在部署机执行一键部署脚本。脚本每次都从 ACR 拉取 Web、Worker 和 AI Gateway 的 `latest-amd64` 标签，基础服务使用 `.env` 中固定的版本。镜像全部拉取成功后，Compose 才更新容器并等待健康检查。
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.acr.yml build --push langfuse-web
+./scripts/deploy-acr.sh
 ```
 
-构建机和部署机应使用相同的 Web 镜像标签。升级全部服务时，先推送与 Web 同版本的 `langfuse-worker` 和 `ai-gateway`，再更新部署机的 `ACR_LANGFUSE_TAG`。如果显式设置了 `ACR_LANGFUSE_WEB_TAG`，也要更新它。
-
-在部署机执行以下命令，从 ACR 拉取镜像并等待健康检查通过。
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.acr.yml up -d --pull always --no-build --wait --wait-timeout 600
-```
+发布新应用版本时，先构建并验证一组兼容的 amd64 Web、Worker 和 AI Gateway 镜像，再手动把三个镜像的 `latest-amd64` 标签更新到对应的 digest。构建 Web 时传入 `NEXT_PUBLIC_BASE_PATH=/langfuse`。请在三个标签都更新完成后执行部署。
 
 启动后访问 `http://langfuse.example.com:3000/langfuse`。SDK 的服务根地址也使用该地址。可以在部署机上运行 `curl -fsS http://127.0.0.1:3000/langfuse/api/public/health` 检查 Web 服务。
 
 同一个 Web 端口提供项目级 MCP 工具，端点为 `/langfuse/api/public/mcp`。参阅 [MCP 配置文档](docs/mcp-acr.md)。
-
-需要随发布自动更新时，参阅 [ACR 自动发布和部署](docs/acr-release.md)。
 
 > [!TIP]
 > **正在自托管 Langfuse？** 订阅 [自托管更新列表](https://langfuse.com/self-hosting#subscribe)，通过邮件获取开源 Langfuse 的重要功能和新版本发布信息——仅限自托管更新，没有营销内容。
