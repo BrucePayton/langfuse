@@ -2,6 +2,7 @@
 """Verify and publish a Compose release made from images already in ACR."""
 
 import argparse
+from ipaddress import IPv4Network
 import json
 import os
 from pathlib import Path
@@ -45,7 +46,7 @@ def verified_digest(reference):
     return manifest["digest"]
 
 
-def smoke_test(release_dir, scratch, images):
+def smoke_test(release_dir, scratch, images, subnet):
     env_file = scratch / "smoke.env"
     env_file.write_text(
         "NEXTAUTH_URL=http://localhost:3000\nTELEMETRY_ENABLED=false\n"
@@ -53,9 +54,15 @@ def smoke_test(release_dir, scratch, images):
     )
     # Drop published ports so the test stack never binds a host port.
     overrides = scratch / "smoke.yml"
-    overrides.write_text("services:\n" + "".join(
+    contents = "services:\n" + "".join(
         f"  {name}:\n    ports: !reset []\n" for name in SERVICES
-    ))
+    )
+    if subnet:
+        contents += (
+            "networks:\n  default:\n    ipam:\n      config:\n"
+            f"        - subnet: {subnet}\n"
+        )
+    overrides.write_text(contents)
     compose = compose_command(release_dir, scratch, env_file, scratch.name)
     compose += ["-f", str(overrides)]
     env = {
@@ -87,6 +94,7 @@ def main():
     parser.add_argument("--image-root", default=os.getenv("ACR_IMAGE_ROOT"), required=not os.getenv("ACR_IMAGE_ROOT"))
     parser.add_argument("--app-tag", required=True)
     parser.add_argument("--web-tag")
+    parser.add_argument("--smoke-subnet", type=IPv4Network, help="Unused subnet for the isolated smoke test network")
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
     commit = run("git", "-C", str(ROOT), "rev-parse", "HEAD", capture=True).strip()
@@ -114,7 +122,7 @@ def main():
             "schema": 1, "commit": commit, "images": images,
         }, indent=2) + "\n")
         release_config(directory, args.image_root)
-        smoke_test(directory, scratch, images)
+        smoke_test(directory, scratch, images, args.smoke_subnet)
         (directory / "images.env").unlink()
         (directory / "images.override.json").unlink()
         if args.verify_only:
