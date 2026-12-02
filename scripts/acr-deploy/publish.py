@@ -55,7 +55,9 @@ def smoke_test(release_dir, scratch, images, subnet):
     # Drop published ports so the test stack never binds a host port.
     overrides = scratch / "smoke.yml"
     contents = "services:\n" + "".join(
-        f"  {name}:\n    ports: !reset []\n" for name in SERVICES
+        f"  {name}:\n    ports: !reset []\n"
+        + ("    healthcheck:\n      start_period: 120s\n" if name == "clickhouse" else "")
+        for name in SERVICES
     )
     if subnet:
         contents += (
@@ -84,6 +86,10 @@ def smoke_test(release_dir, scratch, images, subnet):
     except Exception:
         run(*compose, "ps", "-a", env=env)
         run(*compose, "logs", "--tail", "35", env=env)
+        subprocess.run([
+            *compose, "exec", "-T", "clickhouse", "tail", "-n", "30",
+            "/var/log/clickhouse-server/clickhouse-server.err.log",
+        ], env=env, check=False)
         raise
     finally:
         run(*compose, "down", "--volumes", env=env)
