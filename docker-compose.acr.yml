@@ -12,6 +12,7 @@ services:
       args:
         NEXT_PUBLIC_BASE_PATH: &langfuse-base-path /langfuse
     environment:
+      HOSTNAME: 0.0.0.0
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse/api/auth
       NEXTAUTH_URL_INTERNAL: http://langfuse-web:3000/langfuse/api/auth
       NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
