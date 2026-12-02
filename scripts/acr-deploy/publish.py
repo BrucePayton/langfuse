@@ -83,6 +83,15 @@ def smoke_test(release_dir, scratch, images, subnet):
             ".then(r => { if (r.status !== 200) throw new Error('HTTP ' + r.status); "
             "console.log('Langfuse health returned HTTP 200'); })"
             ".catch(e => { console.error(e); process.exitCode = 1; })", env=env)
+        pricing = run(
+            *compose, "exec", "-T", "postgres", "psql", "-X", "-At",
+            "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres", "-c",
+            "SELECT EXISTS (SELECT 1 FROM models m JOIN pricing_tiers t "
+            "ON t.model_id = m.id WHERE m.scope = 'LANGFUSE' AND t.is_default)",
+            env=env, capture=True,
+        )
+        if pricing.strip() != "t":
+            raise ValueError("Worker did not populate default model prices in the migrated database")
     except Exception:
         run(*compose, "ps", "-a", env=env)
         run(*compose, "logs", "--tail", "35", env=env)

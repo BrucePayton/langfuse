@@ -8,13 +8,7 @@ GitHub Actions 在原生 amd64 runner 上从同一个提交构建 Web、Worker �
 
 发布时对 `main` 上已验证的提交打 `acr-v*` 标签，或在 GitHub Actions 中手动运行 **Publish Langfuse to private ACR**。四个基础服务的镜像 digest 固定在 [infrastructure.json](../scripts/acr-deploy/infrastructure.json)，独立于应用版本更新。升级基础服务前，先验证兼容性并安排数据备份。
 
-首次发布也可以用已有镜像。在干净的 Git 工作区、已登录 ACR 且能够运行 amd64 容器的构建机上执行以下命令。首版复用已有的 Worker 和 Gateway，后续由 workflow 统一构建三个应用镜像。
-
-```bash
-python3 scripts/acr-deploy/publish.py \
-  --image-root '<registry>/<namespace>' \
-  --app-tag 4-20261109-amd64 --web-tag 4-20261109-amd64-langfuse
-```
+首次发布通过 workflow 构建匹配的三个应用镜像。发布验证还会检查 Worker 是否在迁移后的数据库中成功写入默认模型价格。手动使用已有镜像时，可通过 `publish.py --app-tag` 指定应用镜像标签，用 `--web-tag` 指定独立的 Web 标签。该路径也执行同一套验证。
 
 ## 首次安装部署机更新器
 
