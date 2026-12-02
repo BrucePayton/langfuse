@@ -163,6 +163,8 @@ docker compose -f docker-compose.yml -f docker-compose.acr.yml up -d --pull alwa
 
 同一个 Web 端口提供项目级 MCP 工具，端点为 `/langfuse/api/public/mcp`。参阅 [MCP 配置文档](docs/mcp-acr.md)。
 
+需要随发布自动更新时，参阅 [ACR 自动发布和部署](docs/acr-release.md)。
+
 > [!TIP]
 > **正在自托管 Langfuse？** 订阅 [自托管更新列表](https://langfuse.com/self-hosting#subscribe)，通过邮件获取开源 Langfuse 的重要功能和新版本发布信息——仅限自托管更新，没有营销内容。
 

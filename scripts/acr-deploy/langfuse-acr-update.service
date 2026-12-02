@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply the Langfuse ACR stable release
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+OnFailure=langfuse-acr-update-alert.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/langfuse-acr-deploy.conf
+ExecStart=/usr/local/sbin/langfuse-acr-update
+TimeoutStartSec=30min

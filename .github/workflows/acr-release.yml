@@ -1,0 +1,82 @@
+name: Publish Langfuse to private ACR
+
+on:
+  push:
+    tags: ["acr-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: langfuse-acr-stable
+  cancel-in-progress: false
+
+env:
+  ACR_IMAGE_ROOT: ${{ vars.ACR_IMAGE_ROOT }}
+  ACR_APP_TAG: 4-${{ github.sha }}-amd64
+
+jobs:
+  images:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/acr-v')
+    runs-on: ubuntu-24.04
+    environment: acr-release
+    strategy:
+      matrix:
+        include:
+          - image: langfuse
+            dockerfile: web/Dockerfile
+            context: .
+          - image: langfuse-worker
+            dockerfile: worker/Dockerfile
+            context: .
+          - image: ai-gateway
+            dockerfile: ai-gateway/Dockerfile
+            context: ai-gateway
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify release source
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Sign in to ACR
+        env:
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ACR_IMAGE_ROOT"
+          printf '%s' "$ACR_PASSWORD" | docker login "${ACR_IMAGE_ROOT%%/*}" --username "$ACR_USERNAME" --password-stdin
+      - name: Build and push amd64 image
+        env:
+          IMAGE: ${{ matrix.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          BUILD_CONTEXT: ${{ matrix.context }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$IMAGE" == "langfuse" ]]; then
+            args+=(--build-arg NEXT_PUBLIC_BASE_PATH=/langfuse)
+          fi
+          docker buildx build --platform linux/amd64 --file "$DOCKERFILE" \
+            --tag "$ACR_IMAGE_ROOT/$IMAGE:$ACR_APP_TAG" --push "${args[@]}" "$BUILD_CONTEXT"
+
+  stable:
+    needs: images
+    runs-on: ubuntu-24.04
+    environment: acr-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sign in to ACR
+        env:
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ACR_IMAGE_ROOT"
+          printf '%s' "$ACR_PASSWORD" | docker login "${ACR_IMAGE_ROOT%%/*}" --username "$ACR_USERNAME" --password-stdin
+      - name: Verify and promote release
+        run: python3 scripts/acr-deploy/publish.py --app-tag "$ACR_APP_TAG"
