@@ -4,7 +4,7 @@ GitHub Actions 在原生 amd64 runner 上从同一个提交构建 Web、Worker �
 
 ## GitHub Actions 设置
 
-在 fork 的 **Settings → Environments** 下配置 `acr-release`。设置变量 `ACR_IMAGE_ROOT` 为 `<registry>/<namespace>`，添加 `ACR_USERNAME` 和 `ACR_PASSWORD` secrets，并将环境限制为 `main` 和 `acr-v*` 发布标签。凭据需要推送 `langfuse`、`langfuse-worker`、`ai-gateway` 和 `langfuse-deploy` 的权限。需要时在 ACR 创建发布包仓库。
+在 fork 的 **Settings → Secrets and variables → Actions → Variables** 设置仓库变量 `ACR_IMAGE_ROOT` 为 `<registry>/<namespace>`。在 **Settings → Environments → acr-release** 添加 `ACR_USERNAME` 和 `ACR_PASSWORD` secrets，并将环境限制为 `main` 和 `acr-v*` 发布标签。凭据需要推送 `langfuse`、`langfuse-worker`、`ai-gateway` 和 `langfuse-deploy` 的权限。需要时在 ACR 创建发布包仓库。
 
 发布时对 `main` 上已验证的提交打 `acr-v*` 标签，或在 GitHub Actions 中手动运行 **Publish Langfuse to private ACR**。四个基础服务的镜像 digest 固定在 [infrastructure.json](../scripts/acr-deploy/infrastructure.json)，独立于应用版本更新。升级基础服务前，先验证兼容性并安排数据备份。
 

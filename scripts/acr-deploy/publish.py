@@ -2,12 +2,13 @@
 """Verify and publish a Compose release made from images already in ACR."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
+import time
 
 from update import (
     COMPOSE_FILES, DIGEST, SERVICES, compose_command, compose_environment,
@@ -18,16 +19,26 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 
+def inspect(reference, template):
+    for delay in (2, 5, 10, 0):
+        result = subprocess.run(
+            ("docker", "buildx", "imagetools", "inspect", reference, "--format", template),
+            text=True, capture_output=True,
+        )
+        if result.returncode == 0:
+            return json.loads(result.stdout)
+        if not delay or "429" not in result.stderr:
+            raise RuntimeError(result.stderr.strip())
+        print(f"ACR rate limited {reference}; retrying in {delay}s", flush=True)
+        time.sleep(delay)
+
+
 def verified_digest(reference):
-    output = run("docker", "buildx", "imagetools", "inspect", reference,
-                 "--format", "{{json .Manifest}}", capture=True)
-    manifest = json.loads(output)
+    manifest = inspect(reference, "{{json .Manifest}}")
     if "manifests" in manifest:
         platforms = [item.get("platform", {}) for item in manifest["manifests"]]
     else:
-        content = json.loads(run("docker", "buildx", "imagetools", "inspect",
-                                 reference, "--format", "{{json .Image}}", capture=True))
-        platforms = [content]
+        platforms = [inspect(reference, "{{json .Image}}")]
     if not any(platform.get("os") == "linux" and platform.get("architecture") == "amd64"
                for platform in platforms) or not DIGEST.fullmatch(manifest["digest"]):
         raise ValueError(f"No linux/amd64 image manifest for {reference}")
@@ -87,8 +98,7 @@ def main():
         tag = args.web_tag or args.app_tag if service == "langfuse-web" else args.app_tag
         version = f"@{infrastructure[service]}" if service in infrastructure else f":{tag}"
         references[service] = f"{args.image_root}/{repo}{version}"
-    with ThreadPoolExecutor(max_workers=7) as pool:
-        digests = list(pool.map(verified_digest, references.values()))
+    digests = [verified_digest(reference) for reference in references.values()]
     images = {service: f"{args.image_root}/{repo}@{digest}"
               for (service, repo), digest in zip(SERVICES.items(), digests)}
     with tempfile.TemporaryDirectory(prefix="langfuse-acr-smoke-") as temp:
