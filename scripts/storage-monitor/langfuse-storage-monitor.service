@@ -1,0 +1,18 @@
+[Unit]
+Description=Sample Langfuse data storage
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/langfuse-storage-monitor.conf
+ExecStart=/usr/bin/env python3 /usr/local/libexec/langfuse-storage-monitor/collect.py --project ${COMPOSE_PROJECT_NAME}
+StateDirectory=langfuse-storage-monitor
+StateDirectoryMode=0755
+TimeoutStartSec=13min
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+StandardError=journal
+SyslogLevelPrefix=yes
+SyslogIdentifier=langfuse-storage-monitor

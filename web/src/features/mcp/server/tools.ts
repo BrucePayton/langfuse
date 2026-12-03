@@ -14,6 +14,7 @@ import { annotationQueuesFeature } from "./annotationQueues";
 import { commentsFeature } from "./comments";
 import { datasetsFeature } from "./datasets";
 import { healthFeature } from "./health";
+import { storageFeature } from "./storage";
 import { scoresFeature } from "./scores";
 import { metricsFeature } from "./metrics";
 import { modelsFeature } from "./models";
@@ -72,6 +73,7 @@ const MCP_FEATURES = [
   commentsFeature,
   datasetsFeature,
   healthFeature,
+  storageFeature,
   scoresFeature,
   metricsFeature,
   modelsFeature,

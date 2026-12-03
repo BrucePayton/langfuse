@@ -128,7 +128,6 @@ FROM --platform=${BUILDPLATFORM} golang:1.26 AS migrate-builder
 ARG TARGETOS
 ARG TARGETARCH
 ENV CGO_ENABLED=0 \
-    GOBIN=/out \
     GOOS=${TARGETOS} \
     GOARCH=${TARGETARCH}
 # Build against the validated Go Cryptographic Module snapshot (Go >= 1.24) so
@@ -139,8 +138,14 @@ ENV GOFIPS140=v1.0.0
 # compile this ourselves instead of downloading the upstream release
 # because prebuilt bins bundle many unused drivers and thus inherit CVEs
 # eg.: https://github.com/golang-migrate/migrate/issues/1357
-RUN /usr/local/go/bin/go install -trimpath -tags 'clickhouse' -ldflags='-s -w' \
-    github.com/golang-migrate/migrate/v4/cmd/migrate@v4.19.1
+RUN set -eu; \
+    /usr/local/go/bin/go install -trimpath -tags 'clickhouse' -ldflags='-s -w' \
+        github.com/golang-migrate/migrate/v4/cmd/migrate@v4.19.1; \
+    bin_dir="$(/usr/local/go/bin/go env GOPATH)/bin"; \
+    if [ ! -f "$bin_dir/migrate" ]; then \
+        bin_dir="$bin_dir/${GOOS}_${GOARCH}"; \
+    fi; \
+    install -D -m 0755 "$bin_dir/migrate" /out/migrate
 
 FROM --platform=${TARGETPLATFORM:-linux/amd64} build-base AS pruner
 

@@ -65,6 +65,30 @@ codex
 2. 发起一条测试问答，从 Trace 或应用日志核对实际使用的 Prompt 版本。若证据只有 CLI 拉取结果，记录远端版本可读，运行时采用情况待验证。
 3. 在测试环境重启 WeKnora，再查 `production`。启动同步可能重新发布带 `production` 标签的本地模板，需核对重启后的标签仍指向预期版本。
 
+## 宿主机存储监控
+
+在使用 systemd 的 Linux 宿主机上运行 `./scripts/deploy-acr.sh`。应用健康检查通过后，脚本会根据实际 Compose 项目名安装或更新定时器、重启定时器并提交一次后台采样。部署用户须为 root 或可使用 sudo，宿主机须有 Python 3 和 GNU `du`。在无 systemd 的环境，部署脚本会输出跳过提示。
+
+```bash
+systemctl list-timers langfuse-storage-monitor.timer
+sudo journalctl -u langfuse-storage-monitor.service -p warning --since today
+```
+
+安装时立即采样一次，之后每 15 分钟采样。监控按文件系统汇总 Postgres、ClickHouse 数据和日志、Redis、MinIO 的本地 Docker 卷。当 **Langfuse 数据卷用量**或**文件系统总使用率**达到该文件系统容量的 **50%**，systemd Journal 记录一条告警。超阈值期间每次采样都会告警。采集失败会记录错误，并保留上一次成功的快照。文件系统总量包含同盘其他服务的数据。
+
+如需通过 MCP 查询，在部署机的 `.env` 中设置 `LANGFUSE_STORAGE_MONITOR_PROJECT_ID` 为专用运维项目的 ID，然后运行 `./scripts/deploy-acr.sh` 加载配置。部署需要包含 `getStorageStatus` 的 Web 镜像。使用该项目的 API Key 初始化 MCP，在 `tools/list` 中确认工具存在，再发送以下请求。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": { "name": "getStorageStatus", "arguments": {} }
+}
+```
+
+`alertReasons` 中的 `project_volume_usage` 和 `filesystem_usage` 区分两种阈值。快照超过 30 分钟时返回 `stale`，此时数值是上次成功采集结果。快照缺失或无法读取时返回 `unavailable`。MCP 返回卷类型和容量，不返回宿主机目录。告警写入系统日志，MCP 用于主动查询。
+
 ## 验证与排查
 
 在设置了 `LANGFUSE_MCP_AUTHORIZATION` 的 shell 中运行以下命令来验证初始化。

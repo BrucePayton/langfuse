@@ -154,6 +154,8 @@ ACR_POSTGRES_TAG=17-20261109-amd64
 
 同一个 Web 端口提供项目级 MCP 工具，端点为 `/langfuse/api/public/mcp`。参阅 [MCP 配置文档](docs/mcp-acr.md)。
 
+使用 systemd 的 Linux 部署机在一键部署时会自动启用或更新[存储监控](docs/mcp-acr.md#宿主机存储监控)。数据卷用量或所在文件系统总使用率达到 50% 时，系统日志会记录告警。
+
 > [!TIP]
 > **正在自托管 Langfuse？** 订阅 [自托管更新列表](https://langfuse.com/self-hosting#subscribe)，通过邮件获取开源 Langfuse 的重要功能和新版本发布信息——仅限自托管更新，没有营销内容。
 

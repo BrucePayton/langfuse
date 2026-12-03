@@ -15,3 +15,15 @@ compose=(docker compose --env-file .env -f docker-compose.yml -f docker-compose.
 "${compose[@]}" pull --policy missing clickhouse minio redis postgres
 "${compose[@]}" up -d --pull never --no-build --wait --wait-timeout 600
 curl -fsS http://127.0.0.1:3000/langfuse/api/public/health
+
+if [[ $(uname -s) == Linux && -d /run/systemd/system ]]; then
+  project=$("${compose[@]}" config --format json |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
+  monitor=(./scripts/storage-monitor/install.sh --project "$project")
+  if [[ $EUID != 0 ]]; then
+    monitor=(sudo -- "${monitor[@]}")
+  fi
+  "${monitor[@]}"
+else
+  printf '\nStorage monitor setup skipped: the deployment host does not run systemd.\n' >&2
+fi

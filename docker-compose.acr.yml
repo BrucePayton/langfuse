@@ -16,6 +16,9 @@ services:
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse/api/auth
       NEXTAUTH_URL_INTERNAL: http://langfuse-web:3000/langfuse/api/auth
       NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
+      LANGFUSE_STORAGE_MONITOR_PROJECT_ID: ${LANGFUSE_STORAGE_MONITOR_PROJECT_ID:-}
+    volumes:
+      - /var/lib/langfuse-storage-monitor:/var/lib/langfuse-storage-monitor:ro
     healthcheck:
       test:
         - CMD
