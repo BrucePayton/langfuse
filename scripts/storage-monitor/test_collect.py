@@ -13,7 +13,7 @@ import collect
 
 
 class CollectorTest(unittest.TestCase):
-    def test_same_device_aggregated_and_exact_threshold_reported_separately(self):
+    def test_same_device_aggregated_with_per_volume_bytes_and_tiered_thresholds(self):
         device_one = {"langfuse_postgres_data", "langfuse_redis_data"}
         mounts = {key: Path("/fixture") / key for key in collect.VOLUMES}
 
@@ -22,11 +22,12 @@ class CollectorTest(unittest.TestCase):
 
         def filesystem(mount):
             return SimpleNamespace(
-                f_frsize=1, f_blocks=100, f_bfree=51 if mount.name in device_one else 50
+                f_frsize=1, f_blocks=100, f_bfree=51 if mount.name in device_one else 15
             )
 
         def du(*args):
-            blocks = 25 if Path(args[-1]).name in device_one else 1
+            name = Path(args[-1]).name
+            blocks = 30 if name == "langfuse_postgres_data" else (20 if name in device_one else 1)
             return f"{blocks}\t{args[-1]}\n"
 
         with (
@@ -35,17 +36,138 @@ class CollectorTest(unittest.TestCase):
             patch.object(collect.os, "statvfs", side_effect=filesystem),
             patch.object(Path, "stat", autospec=True, side_effect=device),
         ):
-            snapshot = collect.sample("langfuse")
+            snapshot = collect.sample("langfuse", warn_percent=50, critical_percent=80)
+
+        self.assertEqual(snapshot["thresholdPercent"], 50)
+        self.assertEqual(snapshot["warnPercent"], 50)
+        self.assertEqual(snapshot["criticalPercent"], 80)
         self.assertEqual(len(snapshot["filesystems"]), 2)
         by_project_size = {item["projectBytes"]: item for item in snapshot["filesystems"]}
         self.assertEqual(by_project_size[50]["volumes"], sorted(device_one))
-        self.assertEqual(by_project_size[3]["usedBytes"], 50)
+        self.assertEqual(
+            by_project_size[50]["volumeBytes"],
+            {"langfuse_postgres_data": 30, "langfuse_redis_data": 20},
+        )
+        self.assertEqual(by_project_size[3]["usedBytes"], 85)
+
         captured = io.StringIO()
         with contextlib.redirect_stderr(captured):
             collect.log_alerts(snapshot)
-        self.assertEqual(captured.getvalue().count("<4>"), 2)
-        self.assertIn("project_volume_usage", captured.getvalue())
-        self.assertIn("filesystem_usage", captured.getvalue())
+        output = captured.getvalue()
+        self.assertEqual(output.count("<4>"), 2)
+        self.assertIn("project_volume_usage", output)
+        self.assertIn("filesystem_usage", output)
+        self.assertIn("severity=critical", output)
+
+    def test_rolling_history_and_webhook_cooldown_escalation_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            status_path = Path(directory) / "status.json"
+            state_path = Path(directory) / "alert-state.json"
+
+            first = {
+                "sampledAt": "2026-12-07T00:00:00Z",
+                "thresholdPercent": 50,
+                "warnPercent": 50,
+                "criticalPercent": 80,
+                "filesystems": [
+                    {
+                        "volumes": ["langfuse_clickhouse_data"],
+                        "volumeBytes": {"langfuse_clickhouse_data": 550},
+                        "capacityBytes": 1000,
+                        "usedBytes": 560,
+                        "projectBytes": 550,
+                    }
+                ],
+            }
+            merged_first = collect.attach_history(status_path, first)
+            collect.write_status(status_path, merged_first)
+            self.assertEqual(len(merged_first["history"]), 1)
+
+            second = {
+                **first,
+                "sampledAt": "2026-12-07T01:00:00Z",
+                "filesystems": [
+                    {
+                        **first["filesystems"][0],
+                        "volumeBytes": {"langfuse_clickhouse_data": 610},
+                        "usedBytes": 620,
+                        "projectBytes": 610,
+                    }
+                ],
+            }
+            merged_second = collect.attach_history(status_path, second)
+            self.assertEqual(len(merged_second["history"]), 2)
+
+            sent = []
+
+            def fake_post(url, payload):
+                sent.append((url, payload))
+
+            feishu_url = "https://open.feishu.cn/open-apis/bot/v2/hook/test-token"
+            with patch.object(collect, "post_json", side_effect=fake_post):
+                # 1) Initial warn breach sends immediately in Feishu format
+                collect.dispatch_webhook_alerts(
+                    merged_first, feishu_url, 3600, state_path, now_epoch=1000
+                )
+                self.assertEqual(len(sent), 1)
+                self.assertEqual(sent[-1][1]["msg_type"], "text")
+                self.assertIn("WARN", sent[-1][1]["content"]["text"])
+                self.assertIn("langfuse_clickhouse_data", sent[-1][1]["content"]["text"])
+
+                # 2) Same warn severity within cooldown is suppressed
+                collect.dispatch_webhook_alerts(
+                    merged_second, feishu_url, 3600, state_path, now_epoch=1900
+                )
+                self.assertEqual(len(sent), 1)
+
+                # 3) Escalation to critical bypasses cooldown immediately
+                critical = {
+                    **second,
+                    "sampledAt": "2026-12-07T01:15:00Z",
+                    "filesystems": [
+                        {
+                            **second["filesystems"][0],
+                            "volumeBytes": {"langfuse_clickhouse_data": 820},
+                            "usedBytes": 850,
+                            "projectBytes": 820,
+                        }
+                    ],
+                }
+                collect.dispatch_webhook_alerts(
+                    critical, feishu_url, 3600, state_path, now_epoch=2000
+                )
+                self.assertEqual(len(sent), 2)
+                self.assertIn("CRITICAL", sent[-1][1]["content"]["text"])
+
+                # 4) Reminder fires once cooldown expires
+                collect.dispatch_webhook_alerts(
+                    critical, feishu_url, 3600, state_path, now_epoch=5700
+                )
+                self.assertEqual(len(sent), 3)
+
+                # 5) Recovery sends resolved notification once, then stays quiet
+                recovered = {
+                    **second,
+                    "sampledAt": "2026-12-07T03:00:00Z",
+                    "filesystems": [
+                        {
+                            **second["filesystems"][0],
+                            "volumeBytes": {"langfuse_clickhouse_data": 200},
+                            "usedBytes": 300,
+                            "projectBytes": 200,
+                        }
+                    ],
+                }
+                collect.dispatch_webhook_alerts(
+                    recovered, feishu_url, 3600, state_path, now_epoch=6000
+                )
+                self.assertEqual(len(sent), 4)
+                self.assertIn("RESOLVED", sent[-1][1]["content"]["text"])
+
+                collect.dispatch_webhook_alerts(
+                    recovered, feishu_url, 3600, state_path, now_epoch=7000
+                )
+                self.assertEqual(len(sent), 4)
 
     def test_failed_sample_keeps_last_good_snapshot(self):
         old_snapshot = {"sampledAt": "2026-01-01T00:00:00Z", "filesystems": []}

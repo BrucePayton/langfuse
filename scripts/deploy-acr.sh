@@ -19,7 +19,7 @@ curl -fsS http://127.0.0.1:3000/langfuse/api/public/health
 if [[ $(uname -s) == Linux && -d /run/systemd/system ]]; then
   project=$("${compose[@]}" config --format json |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')
-  monitor=(./scripts/storage-monitor/install.sh --project "$project")
+  monitor=(./scripts/storage-monitor/install.sh --project "$project" --env-file "$(pwd)/.env")
   if [[ $EUID != 0 ]]; then
     monitor=(sudo -- "${monitor[@]}")
   fi
