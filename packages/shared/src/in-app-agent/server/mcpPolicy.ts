@@ -232,6 +232,14 @@ export const IN_APP_AGENT_LANGFUSE_MCP_TOOL_POLICIES = {
     approval: "auto",
     availability: { scope: "project:read" },
   },
+  inspectDeployment: {
+    approval: "auto",
+    availability: { scope: "project:read" },
+  },
+  inspectQueues: {
+    approval: "auto",
+    availability: { scope: "project:read" },
+  },
   getMedia: {
     approval: "auto",
     availability: { scope: "project:read" },
@@ -323,6 +331,10 @@ export const IN_APP_AGENT_LANGFUSE_MCP_TOOL_POLICIES = {
   getAlert: {
     approval: "auto",
     availability: { scope: "alerts:read" },
+  },
+  setAlertStatus: {
+    approval: "approval",
+    availability: { scope: "alerts:CUD" },
   },
   listPrompts: {
     approval: "auto",

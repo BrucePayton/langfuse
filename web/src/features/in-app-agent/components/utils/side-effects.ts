@@ -22,6 +22,7 @@ export type InAppAgentTrpcInvalidationTarget =
   | "experiments"
   | "externalMediaStorage"
   | "models"
+  | "monitors"
   | "prompts"
   | "scoreAnalytics"
   | "scoreConfigs"
@@ -103,6 +104,8 @@ const IN_APP_AGENT_TOOL_TRPC_INVALIDATION_TARGETS = {
   langfuse_submitFeedback: ["scores", "scoreAnalytics"],
   langfuse_getHealth: [],
   langfuse_getStorageStatus: [],
+  langfuse_inspectDeployment: [],
+  langfuse_inspectQueues: [],
   langfuse_getV4MigrationData: [],
   langfuse_getMedia: [],
   langfuse_getExternalMediaStorage: [],
@@ -127,6 +130,7 @@ const IN_APP_AGENT_TOOL_TRPC_INVALIDATION_TARGETS = {
   langfuse_getPromptUnresolved: [],
   langfuse_listAlerts: [],
   langfuse_getAlert: [],
+  langfuse_setAlertStatus: ["monitors"],
   langfuse_listTopicRules: [],
   langfuse_listTopicFacets: [],
   langfuse_listTopics: [],
@@ -235,6 +239,9 @@ function performTargetInvalidation(
   }
   if (target === "models") {
     return utils.models.invalidate();
+  }
+  if (target === "monitors") {
+    return utils.monitors.invalidate();
   }
   if (target === "prompts") {
     return utils.prompts.invalidate();

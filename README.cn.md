@@ -152,9 +152,9 @@ ACR_POSTGRES_TAG=17-20261109-amd64
 
 启动后访问 `http://langfuse.example.com:3000/langfuse`。SDK 的服务根地址也使用该地址。可以在部署机上运行 `curl -fsS http://127.0.0.1:3000/langfuse/api/public/health` 检查 Web 服务。
 
-同一个 Web 端口提供项目级 MCP 工具，端点为 `/langfuse/api/public/mcp`。参阅 [MCP 配置文档](docs/mcp-acr.md)。
+同一个 Web 端口提供项目级 MCP 工具，端点为 `/langfuse/api/public/mcp`；配置运维项目或口令后还可通过 `/langfuse/inspect` 打开只读实时运维巡检台。参阅 [MCP 与运维巡检配置文档](docs/mcp-acr.md)。
 
-使用 systemd 的 Linux 部署机在一键部署时会自动启用或更新[存储监控](docs/mcp-acr.md#宿主机存储监控)。数据卷用量或所在文件系统总使用率达到 50% 时，系统日志会记录告警。
+使用 systemd 的 Linux 部署机在一键部署时会自动启用或更新[宿主机存储监控与主动预警](docs/mcp-acr.md#宿主机存储监控与主动预警)。支持按 Docker 分卷统计容量、可配置双级阈值（默认预警 50% / 严重 80%）、满盘天数预测，以及飞书 / 钉钉 / 企微 / Slack Webhook 主动告警推送（含冷却去重与恢复通知）。
 
 > [!TIP]
 > **正在自托管 Langfuse？** 订阅 [自托管更新列表](https://langfuse.com/self-hosting#subscribe)，通过邮件获取开源 Langfuse 的重要功能和新版本发布信息——仅限自托管更新，没有营销内容。

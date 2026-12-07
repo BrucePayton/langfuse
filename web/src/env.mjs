@@ -73,6 +73,7 @@ export const env = createEnv({
           : [],
       ),
     LANGFUSE_STORAGE_MONITOR_PROJECT_ID: z.string().min(1).optional(),
+    LANGFUSE_INSPECT_TOKEN: z.string().min(16).optional(),
     NEXTAUTH_COOKIE_DOMAIN: z.string().optional(),
     // Optional suffix appended to the auth cookie NAMES (e.g. ".pr-1234" ->
     // "__Secure-next-auth.session-token.pr-1234"). Lets multiple Langfuse
@@ -988,6 +989,7 @@ export const env = createEnv({
     LANGFUSE_MCP_ALLOWED_HOSTS: process.env.LANGFUSE_MCP_ALLOWED_HOSTS,
     LANGFUSE_STORAGE_MONITOR_PROJECT_ID:
       process.env.LANGFUSE_STORAGE_MONITOR_PROJECT_ID,
+    LANGFUSE_INSPECT_TOKEN: process.env.LANGFUSE_INSPECT_TOKEN,
     NEXT_PUBLIC_LANGFUSE_CLOUD_REGION:
       process.env.NEXT_PUBLIC_LANGFUSE_CLOUD_REGION,
     NEXT_PUBLIC_LANGFUSE_BLOB_EXPORT_CUTOFF:

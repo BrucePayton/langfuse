@@ -12,6 +12,10 @@ import { defineTool } from "../../../core/define-tool";
 import { runMcpTool } from "../../../core/run-mcp-tool";
 import { buildStartTimeFilters } from "../filter-schema";
 import { getProjectionFieldGroups } from "../schema";
+import {
+  analyzeTraceObservations,
+  type TraceDiagnosisObservationInput,
+} from "./traceDiagnosisAnalysis";
 
 const MAX_OBSERVATIONS = 100;
 const MAX_EVIDENCE = 5;
@@ -19,10 +23,13 @@ const MAX_RANGE_MS = 14 * 24 * 60 * 60 * 1000;
 const fields = getProjectionFieldGroups([
   "id",
   "startTime",
+  "endTime",
   "parentObservationId",
   "type",
   "level",
   "latency",
+  "timeToFirstToken",
+  "totalCost",
   "promptName",
   "promptVersion",
 ]);
@@ -53,39 +60,10 @@ const inputSchema = baseSchema.refine(
   },
 );
 
-type Observation = Awaited<
-  ReturnType<typeof getObservationsV2FromEventsTableForPublicApi>
->[number];
-
-function findErrorEvidence(observations: Observation[]) {
-  const byId = new Map(observations.map((item) => [item.id, item]));
-  const errors = observations
-    .filter((item) => item.level === "ERROR")
-    .sort(
-      (a, b) =>
-        a.startTime.getTime() - b.startTime.getTime() ||
-        a.id.localeCompare(b.id),
-    );
-  const ancestors = new Set<string>();
-
-  for (const error of errors) {
-    const visited = new Set([error.id]);
-    let parentId = error.parentObservationId;
-    while (parentId && !visited.has(parentId)) {
-      visited.add(parentId);
-      ancestors.add(parentId);
-      parentId = byId.get(parentId)?.parentObservationId ?? null;
-    }
-  }
-
-  const leafErrors = errors.filter((error) => !ancestors.has(error.id));
-  return (leafErrors.length ? leafErrors : errors).slice(0, MAX_EVIDENCE);
-}
-
 export const [diagnoseTraceTool, handleDiagnoseTrace] = defineTool({
   name: "diagnoseTrace",
   description:
-    "Summarize a known trace in the current Langfuse project. Supply an explicit time window of at most 14 days. Reports recorded errors, slow observations, and prompt versions from up to 100 observations without raw input, output, or error text. Follow evidence links or call getObservation for authorized details. Missing errors or a truncated result cannot establish the cause of an incorrect answer.",
+    "Summarize a known trace in the current Langfuse project. Supply an explicit time window of at most 14 days. Reports time breakdown by observation type (wall-clock, concurrency, average TTFT), unexplained idle gaps between spans, severity-ordered structural findings (leaf errors, repeated sibling retries, unclosed spans), slow observations, and prompt versions from up to 100 observations without raw input, output, or error text. Follow evidence links or call getObservation for authorized details.",
   baseSchema,
   inputSchema,
   action: "traces:read",
@@ -128,18 +106,24 @@ export const [diagnoseTraceTool, handleDiagnoseTrace] = defineTool({
         audit.refs(observationRefs(observations));
         audit.count(observations.length);
 
-        const toEvidence = (item: Observation) => ({
+        const analysis = analyzeTraceObservations(observations);
+
+        const toEvidence = (item: TraceDiagnosisObservationInput) => ({
           observationId: item.id,
           type: item.type,
           startTime: item.startTime.toISOString(),
           latencyMs: item.latency == null ? null : item.latency * 1000,
+          timeToFirstTokenMs:
+            item.timeToFirstToken == null
+              ? null
+              : Math.round(item.timeToFirstToken * 1000),
           url: buildObservationUrl({
             projectId: context.projectId,
             traceId,
             observationId: item.id,
           }),
         });
-        const errorEvidence = findErrorEvidence(observations).map(toEvidence);
+        const errorEvidence = analysis.leafOrPrimaryErrors.map(toEvidence);
         const slowObservations = observations
           .filter((item) => item.latency != null)
           .sort((a, b) => (b.latency ?? 0) - (a.latency ?? 0))
@@ -173,6 +157,9 @@ export const [diagnoseTraceTool, handleDiagnoseTrace] = defineTool({
           status,
           observationsExamined: observations.length,
           truncated: records.length > MAX_OBSERVATIONS,
+          errorCount: analysis.totalErrorCount,
+          findings: analysis.findings,
+          activity: analysis.activity,
           errorEvidence,
           slowObservations,
           promptVersions: [...promptVersions.values()],
