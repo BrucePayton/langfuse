@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { SearchInput } from "@/src/components/design-system/SearchInput/SearchInput";
 import { getScoreDataTypeIcon } from "@/src/features/scores/lib/scoreColumns";
 import { Badge } from "@/src/components/design-system/Badge/Badge";
@@ -47,6 +48,7 @@ export function AnnotationQueueDetails({
   editAction: ReactNode;
 }) {
   const [search, setSearch] = useState("");
+  const { tl } = useTranslation();
   const visibleConfigs = scoreConfigs.filter((config) =>
     config.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
   );
@@ -54,7 +56,7 @@ export function AnnotationQueueDetails({
     <div className="flex h-full min-h-0 w-full flex-col">
       {description && (
         <section className="shrink-0 border-b p-4">
-          <h3 className="text-xs font-bold">Description</h3>
+          <h3 className="text-xs font-bold">{tl("Description")}</h3>
           <p
             className="text-muted-foreground mt-2 line-clamp-4 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
             title={description}
@@ -65,12 +67,12 @@ export function AnnotationQueueDetails({
       )}
       <section
         className="flex min-h-0 flex-1 flex-col"
-        aria-label="Queue score configs"
+        aria-label={tl("Queue score configs")}
       >
         <div className="flex shrink-0 flex-col gap-3 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <h3 className="text-xs font-bold">Score configs</h3>
+              <h3 className="text-xs font-bold">{tl("Score configs")}</h3>
               <Metric value={String(scoreConfigs.length)} />
             </div>
           </div>
@@ -80,7 +82,7 @@ export function AnnotationQueueDetails({
               value={search}
               onChange={setSearch}
               onSubmit={setSearch}
-              placeholder="Find a score config..."
+              placeholder={tl("Find a score config...")}
             />
           )}
         </div>
@@ -112,12 +114,12 @@ export function AnnotationQueueDetails({
               >
                 {config.name}
               </span>
-              {config.isArchived && <Badge text="Archived" size="sm" />}
+              {config.isArchived && <Badge text={tl("Archived")} size="sm" />}
             </li>
           ))}
           {search && visibleConfigs.length === 0 && (
             <li className="text-muted-foreground py-2 text-xs">
-              No matching score configs.
+              {tl("No matching score configs.")}
             </li>
           )}
         </ul>

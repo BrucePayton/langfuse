@@ -97,6 +97,7 @@ import { useLangfuseCloudRegion } from "@/src/features/organizations/hooks";
 import { ScoreCacheProvider } from "@/src/features/scores/contexts/ScoreCacheProvider";
 import { CorrectionCacheProvider } from "@/src/features/corrections/contexts/CorrectionCacheProvider";
 import { LayerProvider } from "@/src/context/LayerContext/LayerContext";
+import { LocaleProvider } from "@/src/features/i18n/LocaleProvider";
 import { V4_BETA_ENABLED_POSTHOG_PROPERTY } from "@/src/features/posthog-analytics/usePostHogClientCapture";
 import {
   getPostHogClientConfig,
@@ -219,11 +220,13 @@ const MyApp: AppType<{ session: Session | null }> = ({
                               <SupportDrawerProvider defaultOpen={false}>
                                 <V4MigrationPanelProvider defaultOpen={false}>
                                   <InAppAiAgentProvider defaultOpen={false}>
-                                    {skipAppLayout ? (
-                                      page
-                                    ) : (
-                                      <AppLayout>{page}</AppLayout>
-                                    )}
+                                    <LocaleProvider>
+                                      {skipAppLayout ? (
+                                        page
+                                      ) : (
+                                        <AppLayout>{page}</AppLayout>
+                                      )}
+                                    </LocaleProvider>
                                   </InAppAiAgentProvider>
                                 </V4MigrationPanelProvider>
                               </SupportDrawerProvider>

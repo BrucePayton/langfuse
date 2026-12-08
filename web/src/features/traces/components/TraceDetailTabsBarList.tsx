@@ -3,6 +3,7 @@ import { type ReactNode } from "react";
 import { Tabs } from "@/src/components/design-system/Tabs/Tabs";
 import { Skeleton } from "@/src/components/ui/skeleton";
 import { cn } from "@/src/utils/tailwind";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 
 import type { DetailTab } from "../contexts/SelectionProvider";
 
@@ -59,14 +60,19 @@ function LoadedTraceDetailTabsBarList({
   logViewDescription,
   trailingControls,
 }: TraceDetailTabsBarListProps) {
+  const { tl } = useTranslation();
   return (
     <div className={rowClassName}>
-      <Tabs.List variant="underline" overflow="menu" aria-label="Detail views">
+      <Tabs.List
+        variant="underline"
+        overflow="menu"
+        aria-label={tl("Detail views")}
+      >
         {tabs.map((tab) => (
           <Tabs.Trigger
             key={tab}
             value={tab}
-            label={labels[tab]}
+            label={tl(labels[tab])}
             tooltip={tab === "log" ? logViewDescription : undefined}
           />
         ))}

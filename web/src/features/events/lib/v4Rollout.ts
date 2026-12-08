@@ -92,3 +92,23 @@ export function isV4UpgradeUiAvailable({
       return isLangfuseCloud;
   }
 }
+
+/**
+ * Whether server-side reads that have both a legacy and an events-table
+ * implementation should use the events table. Mirrors the deployment-level
+ * part of `v4BetaEnabled` in the auth session callback: `events_only` no
+ * longer writes the legacy tables, so it always reads events; `dual` reads
+ * events only once the operator opted into the preview read path.
+ */
+export function shouldUseV4EventsReadPath({
+  v4WriteMode,
+  allowPreviewOptIn,
+}: {
+  v4WriteMode: "legacy" | "dual" | "events_only";
+  allowPreviewOptIn: boolean;
+}): boolean {
+  return (
+    v4WriteMode === "events_only" ||
+    (v4WriteMode === "dual" && allowPreviewOptIn)
+  );
+}

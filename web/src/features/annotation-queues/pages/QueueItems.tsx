@@ -1,4 +1,5 @@
 import { api } from "@/src/utils/api";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { useState } from "react";
 import { AnnotationQueueItemsTable } from "@/src/features/annotation-queues/components/AnnotationQueueItemsTable";
 import { Button } from "@/src/components/design-system/Button/Button";
@@ -21,6 +22,7 @@ export default function QueueItems({
   queueId: string;
 }) {
   const [mobileSetupOpen, setMobileSetupOpen] = useState(false);
+  const { tl } = useTranslation();
   const queue = api.annotationQueues.byId.useQuery(
     {
       queueId,
@@ -52,12 +54,12 @@ export default function QueueItems({
           },
         ],
         actionButtonsRight: !hasWriteAccess ? (
-          <Button disabled icon={Lock} text="Process queue" />
+          <Button disabled icon={Lock} text={tl("Process queue")} />
         ) : (
           <Button
             href={`/project/${projectId}/annotation-queues/${queueId}/items`}
             icon={ClipboardPen}
-            text="Process queue"
+            text={tl("Process queue")}
           />
         ),
       }}
@@ -72,7 +74,7 @@ export default function QueueItems({
           queueId={queueId}
           renderLayout={(content) => (
             <SidePanel
-              mobileTitle="Queue setup"
+              mobileTitle={tl("Queue setup")}
               id="queue-details"
               scrollable={false}
               variant="sidebar"
@@ -82,7 +84,7 @@ export default function QueueItems({
               }}
             >
               <SidePanelHeader>
-                <span className="text-sm font-bold">Queue setup</span>
+                <span className="text-sm font-bold">{tl("Queue setup")}</span>
               </SidePanelHeader>
               <SidePanelContent className="isolate min-h-0 flex-1 gap-0">
                 {content}

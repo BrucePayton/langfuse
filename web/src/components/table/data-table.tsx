@@ -70,6 +70,7 @@ import { useColumnSizing } from "@/src/components/table/hooks/useColumnSizing";
 import { registerSelectAllBannerSlot } from "@/src/components/table/selectAllBannerSlot";
 
 import { useAnimatedBusy } from "@/src/hooks/useAnimatedBusy";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import {
   type TableSelectionStoreLike,
   useTableRowIsSelected,
@@ -309,6 +310,7 @@ export function DataTable<TData extends object, TValue>({
   topAlignCells = false,
   cellPadding = "compact",
 }: DataTableProps<TData, TValue>) {
+  const { tl } = useTranslation();
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const rowheighttw = getRowHeightTailwindClass(rowHeight, customRowHeights);
   const rowHeightPx = customRowHeightPx ?? undefined;
@@ -652,6 +654,15 @@ export function DataTable<TData extends object, TValue>({
                     // Dynamic column names are user defined and may not be a
                     // valid CSS variable. Those fall back to 150px.
                     const width = fixedTableColumnWidth(columnDef, header.id);
+                    // Plain string headers are English labels; render them in
+                    // the active locale. Custom header renderers are untouched.
+                    const renderedHeader =
+                      typeof columnDef.header === "string"
+                        ? tl(columnDef.header)
+                        : flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          );
 
                     return header.column.getIsVisible() ? (
                       <TableHead
@@ -727,25 +738,16 @@ export function DataTable<TData extends object, TValue>({
                               // Opted out of the single truncated line, so a
                               // header can carry more than the column's name.
                               <div className="min-w-0 flex-1 leading-normal">
-                                {flexRender(
-                                  header.column.columnDef.header,
-                                  header.getContext(),
-                                )}
+                                {renderedHeader}
                               </div>
                             ) : (
                               <span
                                 className="truncate leading-normal"
                                 title={getPlainTextFromReactNode(
-                                  flexRender(
-                                    header.column.columnDef.header,
-                                    header.getContext(),
-                                  ),
+                                  renderedHeader,
                                 )}
                               >
-                                {flexRender(
-                                  header.column.columnDef.header,
-                                  header.getContext(),
-                                )}
+                                {renderedHeader}
                               </span>
                             )}
                             {columnDef.headerTooltip && (
@@ -1144,6 +1146,7 @@ function TableBodyComponent<TData>({
   cellPadding = "compact",
   tableSnapshot: _tableSnapshot,
 }: TableBodyComponentProps<TData>) {
+  const { tl } = useTranslation();
   const visibleColumns = table.getVisibleLeafColumns();
   const rowModelRows = table.getRowModel().rows;
   const tableState = table.getState();
@@ -1701,7 +1704,7 @@ function TableBodyComponent<TData>({
             <div className="text-muted-foreground pointer-events-none absolute left-[50%] flex -translate-x-1/2 -translate-y-1/2 items-center justify-center text-center text-sm">
               {noResultsMessage ?? (
                 <>
-                  No results.{" "}
+                  {tl("No results.")}{" "}
                   {help && (
                     <DocPopup description={help.description} href={help.href}>
                       {({ getTriggerProps }) => (

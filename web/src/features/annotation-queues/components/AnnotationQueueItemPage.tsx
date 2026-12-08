@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-deprecated -- Legacy UI usage retained during migration to design-system components. */
 import { Card } from "@/src/components/ui/card";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { Skeleton } from "@/src/components/ui/skeleton";
 import { useHasProjectAccess } from "@/src/features/rbac/utils/checkProjectAccess";
 import { api } from "@/src/utils/api";
@@ -86,6 +87,7 @@ function AnnotationQueueRunLoader({
   sessionReady,
 }: QueuePageProps & { singleItem: boolean; sessionReady: boolean }) {
   const router = useRouter();
+  const { tl } = useTranslation();
   const runId = useId();
   const queryClient = useQueryClient();
   const queryKey = ["annotation-queue-run", runId];
@@ -158,8 +160,8 @@ function AnnotationQueueRunLoader({
   if (bootstrap.isError) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3">
-        <p>Unable to load the annotation queue.</p>
-        <Button onClick={() => bootstrap.refetch()}>Try again</Button>
+        <p>{tl("Unable to load the annotation queue.")}</p>
+        <Button onClick={() => bootstrap.refetch()}>{tl("Try again")}</Button>
       </div>
     );
   }
@@ -187,6 +189,7 @@ function AnnotationQueueRunContent({
   run: AnnotationQueueRun;
   dependencies: QueueRunDependencies;
 }) {
+  const { tl } = useTranslation();
   const {
     history,
     progressIndex,
@@ -397,8 +400,8 @@ function AnnotationQueueRunContent({
   if (!relevantItem && !(itemId && seenItemIds.includes(itemId))) {
     return (
       <SplashScreen
-        title="All queue items processed"
-        description="There are no more items left to annotate."
+        title={tl("All queue items processed")}
+        description={tl("There are no more items left to annotate.")}
       />
     );
   }
@@ -473,7 +476,7 @@ function AnnotationQueueRunContent({
             disabled={isTransitioning || !hasAccess}
             onClick={() => run.actions.retry(dependencies)}
           >
-            Try again
+            {tl("Try again")}
           </Button>
         </div>
       )}
@@ -483,7 +486,10 @@ function AnnotationQueueRunContent({
             <span className="bg-muted grid h-9 min-w-16 items-center rounded-md p-1 text-center text-sm">
               {progressIndex + 1} / {totalItems}
             </span>
-            <Tooltip label="Previous item" shortcut={{ keys: ["ArrowLeft"] }}>
+            <Tooltip
+              label={tl("Previous item")}
+              shortcut={{ keys: ["ArrowLeft"] }}
+            >
               {({ getTriggerProps }) => (
                 <Button
                   {...getTriggerProps()}
@@ -498,7 +504,7 @@ function AnnotationQueueRunContent({
                     shortcutPulse === "back" &&
                       "border-primary/60 bg-accent/60 ring-primary/20 ring-2",
                   )}
-                  aria-label="Previous item"
+                  aria-label={tl("Previous item")}
                 >
                   <ArrowLeft size="base" color="default" />
                 </Button>
@@ -507,25 +513,25 @@ function AnnotationQueueRunContent({
             {/* Shortcut legend so annotators can discover keyboard-first flow */}
             <span className="text-muted-foreground hidden items-center gap-1.5 pl-1 text-[11px] lg:flex">
               <KeyboardShortcut size="sm" keys={["Mod", "Enter"]} />
-              complete + next ·
+              {tl("complete + next ·")}
               <KeyboardShortcut size="sm" keys={["ArrowRight"]} />
-              skip
+              {tl("skip")}
             </span>
             <button
               type="button"
               onClick={() => setShowShortcuts(true)}
               className="text-muted-foreground hover:text-foreground hidden items-center gap-1 text-[11px] transition-colors lg:flex"
-              aria-label="Show keyboard shortcuts"
+              aria-label={tl("Show keyboard shortcuts")}
             >
               <KeyboardShortcut size="sm" keys={["?"]} />
-              shortcuts
+              {tl("shortcuts")}
             </button>
           </div>
         )}
         <div className="flex w-full min-w-[265px] items-center justify-end gap-2">
           {!isSingleItem && (
             <Tooltip
-              label="Skip to next item"
+              label={tl("Skip to next item")}
               shortcut={{ keys: ["ArrowRight"] }}
             >
               {({ getTriggerProps }) => (
@@ -543,7 +549,7 @@ function AnnotationQueueRunContent({
                       "border-primary/60 bg-accent/60 ring-primary/20 ring-2",
                   )}
                   variant="outline"
-                  aria-label="Skip to next item"
+                  aria-label={tl("Skip to next item")}
                 >
                   <ArrowRight size="base" color="default" />
                 </Button>
@@ -555,8 +561,8 @@ function AnnotationQueueRunContent({
               <Tooltip
                 label={
                   isSingleItem
-                    ? "Mark completed"
-                    : "Mark completed + go to next item"
+                    ? tl("Mark completed")
+                    : tl("Mark completed + go to next item")
                 }
                 shortcut={isSingleItem ? undefined : { keys: ["Mod", "Enter"] }}
               >
@@ -573,7 +579,7 @@ function AnnotationQueueRunContent({
                       isTransitioning || !hasAccess || objectData.isError
                     }
                   >
-                    <span>Mark Completed</span>
+                    <span>{tl("Mark Completed")}</span>
                     {!isSingleItem && (
                       <span className="hidden md:inline-flex">
                         <KeyboardShortcut
@@ -587,7 +593,7 @@ function AnnotationQueueRunContent({
               </Tooltip>
             ) : (
               <div className="border-dark-green bg-light-green inline-flex h-9 w-full items-center justify-center rounded-md border px-8 text-sm font-bold">
-                Completed
+                {tl("Completed")}
               </div>
             ))}
         </div>
@@ -597,41 +603,41 @@ function AnnotationQueueRunContent({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <Keyboard size="base" />
-              Keyboard shortcuts
+              {tl("Keyboard shortcuts")}
             </DialogTitle>
           </DialogHeader>
           <DialogBody className="gap-4 py-3">
             <div>
               <p className="text-muted-foreground mb-1 text-xs font-bold tracking-wide uppercase">
-                Navigate
+                {tl("Navigate")}
               </p>
-              <ShortcutRow label="Complete & go to next item">
+              <ShortcutRow label={tl("Complete & go to next item")}>
                 <KeyboardShortcut size="sm" keys={["Mod", "Enter"]} />
               </ShortcutRow>
-              <ShortcutRow label="Skip to next item">
+              <ShortcutRow label={tl("Skip to next item")}>
                 <KeyboardShortcut size="sm" keys={["ArrowRight"]} />
               </ShortcutRow>
-              <ShortcutRow label="Previous item">
+              <ShortcutRow label={tl("Previous item")}>
                 <KeyboardShortcut size="sm" keys={["ArrowLeft"]} />
               </ShortcutRow>
             </div>
             <div>
               <p className="text-muted-foreground mb-1 text-xs font-bold tracking-wide uppercase">
-                Score the item
+                {tl("Score the item")}
               </p>
-              <ShortcutRow label="Move between score fields">
+              <ShortcutRow label={tl("Move between score fields")}>
                 <KeyboardShortcut size="sm" keys={["ArrowUp"]} />
                 <KeyboardShortcut size="sm" keys={["ArrowDown"]} />
               </ShortcutRow>
-              <ShortcutRow label="Select an option on the focused field">
+              <ShortcutRow label={tl("Select an option on the focused field")}>
                 <KeyboardShortcut size="sm" keys={["1"]} />
                 <span className="text-muted-foreground text-xs">–</span>
                 <KeyboardShortcut size="sm" keys={["9"]} />
               </ShortcutRow>
-              <ShortcutRow label="Edit a field / open a dropdown">
+              <ShortcutRow label={tl("Edit a field / open a dropdown")}>
                 <KeyboardShortcut size="sm" keys={["Enter"]} />
               </ShortcutRow>
-              <ShortcutRow label="Commit a number / leave a text field">
+              <ShortcutRow label={tl("Commit a number / leave a text field")}>
                 <KeyboardShortcut size="sm" keys={["Escape"]} />
                 <span className="text-muted-foreground text-xs">/</span>
                 <KeyboardShortcut size="sm" keys={["Tab"]} />

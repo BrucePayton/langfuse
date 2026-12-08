@@ -3,14 +3,16 @@ import { Monitor, Moon, Sun } from "@langfuse/icons";
 import { useTheme } from "next-themes";
 import { cn } from "@/src/utils/tailwind";
 import { usePostHogClientCapture } from "@/src/features/posthog-analytics/usePostHogClientCapture";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   const capture = usePostHogClientCapture();
+  const { tl } = useTranslation();
   return (
     <div className="flex items-center space-x-1">
-      <span className="mr-2">Theme</span>
-      <div title="Light mode">
+      <span className="mr-2">{tl("Theme")}</span>
+      <div title={tl("Light mode")}>
         <Sun
           size="lg"
           __rawClassName={cn(
@@ -26,7 +28,7 @@ export function ThemeToggle() {
           }}
         />
       </div>
-      <div title="Dark mode">
+      <div title={tl("Dark mode")}>
         <Moon
           size="lg"
           __rawClassName={cn(
@@ -42,7 +44,7 @@ export function ThemeToggle() {
           }}
         />
       </div>
-      <div title="System mode">
+      <div title={tl("System mode")}>
         <Monitor
           size="lg"
           __rawClassName={cn(

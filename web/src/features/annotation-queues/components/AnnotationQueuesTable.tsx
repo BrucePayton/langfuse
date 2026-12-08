@@ -1,5 +1,6 @@
 /* eslint-disable no-nested-ternary, react/no-unstable-nested-components */
 import { DataTable } from "@/src/components/table/data-table";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { type LangfuseColumnDef } from "@/src/components/table/types";
 import { api, type RouterInputs } from "@/src/utils/api";
 import { safeExtract } from "@/src/utils/map-utils";
@@ -76,6 +77,7 @@ function AnnotationQueueScoreConfigs({
 }
 
 export function AnnotationQueuesTable({ projectId }: { projectId: string }) {
+  const { tl } = useTranslation();
   const [rowHeight, setRowHeight, rowHeights] = useRowHeightLocalStorage(
     "annotationQueues",
     "s",
@@ -186,7 +188,7 @@ export function AnnotationQueuesTable({ projectId }: { projectId: string }) {
         return !hasAccess ? (
           <Button size="sm" disabled>
             <Lock size="base" __rawClassName="mr-1" />
-            <span className="text-xs">Process queue</span>
+            <span className="text-xs">{tl("Process queue")}</span>
           </Button>
         ) : (
           <Button size="sm" asChild>
@@ -194,7 +196,7 @@ export function AnnotationQueuesTable({ projectId }: { projectId: string }) {
               href={`/project/${projectId}/annotation-queues/${key.id}/items`}
             >
               <ClipboardPen size="base" __rawClassName="mr-1" />
-              <span className="text-xs">Process queue</span>
+              <span className="text-xs">{tl("Process queue")}</span>
             </Link>
           </Button>
         );

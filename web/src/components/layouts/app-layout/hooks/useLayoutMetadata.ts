@@ -3,6 +3,7 @@
  * Based on active navigation and environment
  */
 
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { useMemo } from "react";
 import { useLangfuseCloudRegion } from "@/src/features/organizations/hooks";
 import { env } from "@/src/env.mjs";
@@ -22,13 +23,16 @@ export function useLayoutMetadata(
   activePathName: string | undefined,
   _navigation: NavigationItem[],
 ) {
+  const { tl } = useTranslation();
   const { region } = useLangfuseCloudRegion();
 
   return useMemo(() => {
     const basePath = env.NEXT_PUBLIC_BASE_PATH ?? "";
 
     // Determine page title from active route
-    const title = activePathName ? `${activePathName} | Langfuse` : "Langfuse";
+    const title = activePathName
+      ? `${tl(activePathName)} | Langfuse`
+      : "Langfuse";
 
     // Use dev favicon in DEV region for visual distinction
     // Using SVG for modern browsers with PNG fallback specified in sizes
@@ -42,5 +46,5 @@ export function useLayoutMetadata(
       favicon256Path: `${basePath}/icon256.png`,
       appleTouchIconPath: `${basePath}/apple-touch-icon.png`,
     };
-  }, [activePathName, region]);
+  }, [activePathName, region, tl]);
 }

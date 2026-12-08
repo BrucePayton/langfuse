@@ -1,3 +1,4 @@
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/src/utils/tailwind";
 import { type ReactNode } from "react";
@@ -132,6 +133,7 @@ export const StatusBadge = ({
   children?: ReactNode;
 } & VariantProps<typeof statusBadgeVariants> &
   StatusBadgeTextProps) => {
+  const { tl } = useTranslation();
   const normalizedType = type?.toLowerCase() ?? "";
 
   const category: StatusCategory =
@@ -167,7 +169,7 @@ export const StatusBadge = ({
         <span>
           {preserveCase
             ? type
-            : type[0].toUpperCase() + type.slice(1).replaceAll("_", " ")}
+            : tl(type[0].toUpperCase() + type.slice(1).replaceAll("_", " "))}
         </span>
       )}
       {children}

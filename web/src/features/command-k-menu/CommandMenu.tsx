@@ -1,5 +1,6 @@
 /* eslint-disable @repo/no-null-render, @typescript-eslint/no-use-before-define */
 import { Spinner } from "@/src/components/design-system/Spinner/Spinner";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import {
   CommandDialog,
   CommandEmpty,
@@ -258,10 +259,11 @@ function RecentGroup({
   iconByUrl: Map<string, IconComponent | undefined>;
   onNavigate: (entry: RecentEntry) => void;
 }) {
+  const { tl } = useTranslation();
   if (recents.length === 0) return null;
 
   return (
-    <CommandGroup heading="Recent">
+    <CommandGroup heading={tl("Recent")}>
       {recents.map((entry) => (
         <RecentItem
           key={entry.url}
@@ -288,6 +290,7 @@ function RecentItem({
   onNavigate: (entry: RecentEntry) => void;
 }) {
   const router = useRouter();
+  const { tl } = useTranslation();
   const capture = usePostHogClientCapture();
 
   const handleSelect = () => {
@@ -299,7 +302,7 @@ function RecentItem({
   return (
     <CommandItem value={`recent:${entry.url}`} onSelect={handleSelect}>
       {Icon && <Icon size="base" />}
-      {entry.title}
+      {tl(entry.title)}
     </CommandItem>
   );
 }
@@ -553,8 +556,9 @@ function MainNavigationGroup({
   onNavigate: (entry: RecentEntry) => void;
   onDone: () => void;
 }) {
+  const { tl } = useTranslation();
   return (
-    <CommandGroup heading="Go to">
+    <CommandGroup heading={tl("Go to")}>
       <AssistantItem onDone={onDone} />
       {navItems.map((item) => (
         <Fragment key={item.url}>
@@ -618,6 +622,7 @@ function MainNavigationItem({
 }) {
   const router = useRouter();
   const capture = usePostHogClientCapture();
+  const { tl } = useTranslation();
 
   const handleSelect = () => {
     router.push(item.url);
@@ -632,11 +637,11 @@ function MainNavigationItem({
   return (
     <CommandItem
       value={item.url}
-      keywords={[item.title, ...(item.keywords ?? [])]}
+      keywords={[item.title, tl(item.title), ...(item.keywords ?? [])]}
       onSelect={handleSelect}
     >
       {item.icon && <item.icon size="base" />}
-      {item.title}
+      {tl(item.title)}
     </CommandItem>
   );
 }

@@ -1,5 +1,13 @@
+import { LocaleProvider } from "@/src/features/i18n/LocaleProvider";
+import { setStoredLocale } from "@/src/features/i18n/localeStore";
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/src/components/ui/tooltip";
 import { SidePanel } from "@/src/components/ui/side-panel";
@@ -127,6 +135,29 @@ beforeEach(() => {
     description: "Initial description",
     scoreConfigs: [{ id: "first-config" }],
   };
+});
+
+it("switches the queue setup language while preserving a draft", () => {
+  mocks.fetchedAfterMount = true;
+  render(
+    <LocaleProvider>
+      <SetupPanel />
+    </LocaleProvider>,
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Draft name" },
+  });
+  try {
+    act(() => setStoredLocale("zh-CN"));
+    expect(screen.getByRole("textbox", { name: "名称" })).toHaveValue(
+      "Draft name",
+    );
+    expect(
+      screen.getByRole("button", { name: "保存更改" }),
+    ).toBeInTheDocument();
+  } finally {
+    act(() => setStoredLocale("en"));
+  }
 });
 
 it("waits for initial refresh and retains drafts across panel unmounts and background query failures", async () => {

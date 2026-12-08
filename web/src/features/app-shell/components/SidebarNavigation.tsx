@@ -10,6 +10,7 @@ import {
 } from "@/src/components/layouts/routes";
 import { type NavigationItem } from "@/src/components/layouts/utilities/routes";
 import { useAppShellSidebarActions } from "@/src/features/app-shell/contexts/AppShellSidebarProvider";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 
 type GroupedNavigationItems = {
   ungrouped: NavigationItem[];
@@ -34,6 +35,7 @@ function NavigationEntry({
   isCollapsed: boolean;
 }) {
   const { close } = useAppShellSidebarActions();
+  const { tl } = useTranslation();
   if (item.menuNode) return item.menuNode({ isCollapsed });
   if (item.disabledReason) {
     return (
@@ -48,7 +50,7 @@ function NavigationEntry({
             tabIndex={0}
             role="link"
             aria-disabled="true"
-            aria-label={`${item.title}: ${item.disabledReason}`}
+            aria-label={`${tl(item.title)}: ${item.disabledReason}`}
             className="block opacity-50"
           >
             <SidebarNavItem.Button
@@ -107,6 +109,7 @@ function NavigationGroup({
   isCollapsed: boolean;
 }) {
   const headingId = useId();
+  const { tl } = useTranslation();
   return (
     <div role="group" aria-labelledby={headingId} className="py-1">
       <div id={headingId} className={motion.groupHeading}>
@@ -117,7 +120,7 @@ function NavigationGroup({
             motion.label,
           )}
         >
-          {title}
+          {tl(title)}
           {ROUTE_GROUP_BADGES[title as RouteGroup]}
         </span>
       </div>

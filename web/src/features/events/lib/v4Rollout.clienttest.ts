@@ -2,7 +2,11 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { canToggleV4, isV4UpgradeUiAvailable } from "./v4Rollout";
+import {
+  canToggleV4,
+  isV4UpgradeUiAvailable,
+  shouldUseV4EventsReadPath,
+} from "./v4Rollout";
 
 describe("canToggleV4", () => {
   const originalRegion = process.env.NEXT_PUBLIC_LANGFUSE_CLOUD_REGION;
@@ -78,5 +82,40 @@ describe("isV4UpgradeUiAvailable", () => {
     // The events tables the migration surfaces read are not written.
     expect(availability(true, "legacy")).toBe(false);
     expect(availability(false, "legacy", true)).toBe(false);
+  });
+});
+
+describe("shouldUseV4EventsReadPath", () => {
+  it("reads events in events_only mode without the preview opt-in", () => {
+    expect(
+      shouldUseV4EventsReadPath({
+        v4WriteMode: "events_only",
+        allowPreviewOptIn: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("reads legacy observations when only legacy tables are written", () => {
+    expect(
+      shouldUseV4EventsReadPath({
+        v4WriteMode: "legacy",
+        allowPreviewOptIn: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("reads events in dual mode only with the preview opt-in", () => {
+    expect(
+      shouldUseV4EventsReadPath({
+        v4WriteMode: "dual",
+        allowPreviewOptIn: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldUseV4EventsReadPath({
+        v4WriteMode: "dual",
+        allowPreviewOptIn: false,
+      }),
+    ).toBe(false);
   });
 });

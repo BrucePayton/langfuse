@@ -1,11 +1,28 @@
+import type { env } from "@/src/env.mjs";
 import { appRouter } from "@/src/server/api/root";
 import { createInnerTRPCContext } from "@/src/server/api/trpc";
 import { AnnotationQueueObjectType, type Plan } from "@langfuse/shared";
 import { prisma } from "@langfuse/shared/src/db";
-import { createOrgProjectAndApiKey } from "@langfuse/shared/src/server";
+import {
+  createEvent,
+  createEventsCh,
+  createOrgProjectAndApiKey,
+} from "@langfuse/shared/src/server";
 import type { Session } from "next-auth";
 import { v4 as uuidv4 } from "uuid";
 import { createSession } from "@/src/__tests__/fixtures/session-factory";
+
+vi.mock("@/src/env.mjs", async (importOriginal) => {
+  const actual = await importOriginal<{ env: typeof env }>();
+  return {
+    ...actual,
+    env: {
+      ...actual.env,
+      LANGFUSE_MIGRATION_V4_WRITE_MODE: "events_only",
+      LANGFUSE_MIGRATION_V4_ALLOW_PREVIEW_OPT_IN: "false",
+    },
+  };
+});
 
 const HOBBY_LIMIT_MESSAGE =
   /Maximum number of annotation queues reached on Hobby plan/;
@@ -19,8 +36,10 @@ describe("annotation queues trpc", () => {
     setup: TestSetup,
     projectRole: "ADMIN" | "NONE" = "ADMIN",
     plan: Plan = "cloud:hobby",
+    userId?: string,
   ) => {
     const session: Session = createSession({
+      user: userId ? { id: userId } : undefined,
       organizations: [
         {
           id: setup.org.id,
@@ -113,6 +132,59 @@ describe("annotation queues trpc", () => {
         }),
       ).rejects.toThrow("User does not have access to this resource or action");
     });
+  });
+
+  it("resolves an events-only observation when listing, opening and claiming queue items", async () => {
+    const setup = await createOrgProjectAndApiKey();
+    orgIds.push(setup.orgId);
+    const { projectId } = setup;
+    const queue = await prisma.annotationQueue.create({
+      data: { name: "Event queue", scoreConfigIds: [], projectId },
+    });
+    const objectId = uuidv4();
+    const traceId = uuidv4();
+    await createEventsCh([
+      createEvent({
+        id: objectId,
+        span_id: objectId,
+        trace_id: traceId,
+        project_id: projectId,
+      }),
+    ]);
+    const item = await prisma.annotationQueueItem.create({
+      data: {
+        queueId: queue.id,
+        projectId,
+        objectId,
+        objectType: AnnotationQueueObjectType.OBSERVATION,
+      },
+    });
+    const user = await prisma.user.create({ data: {} });
+    try {
+      const { caller } = createCallerForProjectRole(
+        setup,
+        "ADMIN",
+        "cloud:hobby",
+        user.id,
+      );
+      const input = { projectId, queueId: queue.id };
+      const expected = { id: item.id, parentTraceId: traceId };
+      await expect(
+        caller.annotationQueueItems.itemsByQueueId({
+          ...input,
+          page: 0,
+          limit: 10,
+        }),
+      ).resolves.toMatchObject({ queueItems: [expected] });
+      await expect(
+        caller.annotationQueueItems.byId({ projectId, itemId: item.id }),
+      ).resolves.toMatchObject(expected);
+      await expect(
+        caller.annotationQueues.fetchAndLockNext({ ...input, seenItemIds: [] }),
+      ).resolves.toMatchObject(expected);
+    } finally {
+      await prisma.user.delete({ where: { id: user.id } });
+    }
   });
 
   describe("annotationQueueItems.createMany", () => {
