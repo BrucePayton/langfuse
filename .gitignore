@@ -99,7 +99,8 @@ web/test-results/*
 # local config files
 *.local.*
 
-# claude meta files
+# claude / agent worktrees
+.worktrees/
 .claude/tsc-cache
 .claude/worktrees
 

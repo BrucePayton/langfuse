@@ -3,6 +3,94 @@
 Langfuse is an open source LLM engineering platform for developing, monitoring,
 evaluating, and debugging AI applications.
 
+---
+
+## 本地开发流程与三库协同约定（最高优先级 / Highest Priority）
+
+本节写给在本地 `langfuse` 仓库工作的 AI 代理。**当下方上游开源模板中的分支命名、自动推送或自动创建 PR 规则与本节冲突时，一律以本节约定为准。**
+
+### 1. 三库协同角色定位
+
+本仓库作为智能问答质量评测体系的**统一可观测、Scores 看板、Annotation Queue、Datasets 与 Experiment Runs 底座（v4.86.0）**，与另外两个本地仓库协同工作：
+
+- **协同主控仓库 `kb-engine-eval`**：`/Users/a159358/Works/InternalProjects/kb-engine-eval`（基线分支：`main`）
+- **智能问答主服务 `weknora`**：`/Users/a159358/Works/InternalProjects/InternalWeknora/weknora`（基线分支：`custom/suhao_20261112_distributed`）
+- **本仓库 `langfuse`**：`/Users/a159358/Works/OpensourceProjects/LANGFUSE/langfuse`（基线分支：`release`）
+
+**三库协同规范**：每一轮跨库协同开发均由 `kb-engine-eval` 发起；涉及本仓库改动时，按下方 Worktree 流程在独立任务分支完成开发，待三库全部开发完毕并在本地统一完成端到端联调后，再向用户汇报确认合并。
+
+### 2. 基线分支
+
+本仓库基线分支是 `release`。所有开发从 `release` 的最新提交开始，完成后合并回 `release`。
+
+不要直接在基线分支的主工作区里改代码。主工作区只用来维持本地运行基线与执行合并，保证任何时候它都是一份干净、可发布的代码。
+
+基线分支换了以后，请同步修改本节分支名，下面的流程不变。
+
+### 3. 每个开发任务的步骤
+
+#### 第一步：新开 worktree
+
+每个任务一个 worktree、一个任务分支，从基线分支 `release` 创建：
+
+```bash
+git worktree add .worktrees/<任务名> -b wt/<任务名> release
+```
+
+- `<任务名>` 用简短的英文短横线命名（跨库协同任务与 `kb-engine-eval` 保持同名）。
+- `.worktrees/` 已被 `.gitignore` 忽略，不会进入提交；在 worktree 内初始化依赖或环境可参考下方 `bash scripts/agents/setup.sh`。
+- 多个任务可以并行，各用各的 worktree，互不共用。
+
+#### 第二步：在 worktree 里开发与验证
+
+编辑、构建、测试、提交都在 `.worktrees/<任务名>/` 目录里进行：
+
+- 提交到任务分支 `wt/<任务名>`，提交信息遵循仓库现有的 Conventional Commits 风格（`feat(scope): ...`、`fix(scope): ...`）。
+- 严格遵循下方 `## Verification`、`## Generated Files` 与 `## Shared Agent Setup` 的技术校验要求（注意根目录 `AGENTS.md` 是指向 `.agents/AGENTS.md` 的软链接，修改 `.agents/` 后需运行 `pnpm run agents:sync` 与 `pnpm run agents:check`）。
+
+#### 第三步：合并之前先确认
+
+开发（及跨库本地联调）完成后停下来，向用户汇报并询问是否合并。汇报包含：
+
+- 改了什么，为什么这样改。
+- 验证结果：跑了哪些 lint / typecheck / 单测 / 联调测试、结果如何（引用真实输出摘要）。没跑的和失败的要明说。
+- `git log --oneline release..wt/<任务名>` 的提交列表和 `git diff --stat` 的改动范围。
+
+没有得到用户明确的同意，不要合并。一次同意只对这一次合并有效，下一个任务要重新确认。
+
+#### 第四步：合并到基线
+
+得到同意后，回到基线分支 `release` 所在的主工作区操作：
+
+```bash
+git status                      # 确认在 release 分支上，且工作区干净
+git merge --no-ff wt/<任务名>
+```
+
+- 主工作区不干净或不在 `release` 分支上时，先停下来告知用户，不要自行 `stash`、切分支或丢弃改动。
+- 出现冲突时，中止这次合并，回到 worktree 里把 `release` 合进任务分支，在那里解决冲突并重新验证，然后再向用户确认一次。
+- 不要用 `rebase`、`reset` 或强制推送改写基线分支的历史。
+
+#### 第五步：删除 worktree
+
+合并成功后清理：
+
+```bash
+git worktree remove .worktrees/<任务名>
+git branch -d wt/<任务名>
+```
+
+用 `-d` 而不是 `-D`，没有合并进基线的分支会删除失败，这是有意的保护。worktree 里还有未提交的改动时不要加 `--force` 删除，先告知用户。
+
+### 4. 其他约定
+
+- **不要推送到远端，也不要自动创建 GitHub PR**，除非用户明确要求。
+- 用户不同意合并或要求放弃时，保留 worktree 和任务分支，等用户说删除再删。
+- 只读的分析、问答、看代码、只读数据库排查不需要开 worktree。
+- 不要在 worktree 里执行影响主工作区容器或远端发布的部署脚本。
+
+---
+
 ## Scope
 
 **Outside contributor** → code and `CONTRIBUTING.md` only (build, checks, PRs).
