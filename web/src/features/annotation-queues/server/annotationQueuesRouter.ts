@@ -1,4 +1,4 @@
-import { env } from "@/src/env.mjs";
+import { getQueueObservation } from "./queueObservationReads";
 import { auditLog } from "@/src/features/audit-logs/auditLog";
 import { throwIfNoProjectAccess } from "@/src/features/rbac/utils/checkProjectAccess";
 import {
@@ -20,8 +20,6 @@ import {
   SessionViewConfigSchema,
 } from "@langfuse/shared";
 import {
-  getObservationById,
-  getObservationByIdFromEventsTable,
   isPrismaRecordNotFoundError,
   logger,
 } from "@langfuse/shared/src/server";
@@ -700,17 +698,10 @@ export const queueRouter = createTRPCRouter({
       };
 
       if (item.objectType === AnnotationQueueObjectType.OBSERVATION) {
-        const clickhouseObservation =
-          env.LANGFUSE_MIGRATION_V4_ALLOW_PREVIEW_OPT_IN === "true"
-            ? await getObservationByIdFromEventsTable({
-                id: item.objectId,
-                projectId: input.projectId,
-              })
-            : // eslint-disable-next-line @typescript-eslint/no-deprecated
-              await getObservationById({
-                id: item.objectId,
-                projectId: input.projectId,
-              });
+        const clickhouseObservation = await getQueueObservation(
+          input.projectId,
+          item.objectId,
+        );
         return {
           ...inflatedUpdatedItem,
           parentTraceId: clickhouseObservation?.traceId,

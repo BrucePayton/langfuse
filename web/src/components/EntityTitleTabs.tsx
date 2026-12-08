@@ -1,3 +1,4 @@
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { Tabs } from "@/src/components/design-system/Tabs/Tabs";
 import { Tooltip } from "@/src/components/design-system/Tooltip/Tooltip";
 import {
@@ -24,14 +25,15 @@ export function EntityTitleTabs({
   options,
   onValueChange,
 }: EntityTitleTabsProps) {
+  const { tl } = useTranslation();
   return (
     <Tabs value={value} onValueChange={onValueChange}>
-      <Tabs.List aria-label={label} variant="inset" size="sm">
+      <Tabs.List aria-label={tl(label)} variant="inset" size="sm">
         {options.map((option) => {
           const trigger = (
             <Tabs.Trigger value={option.value} disabled={option.disabled}>
               {renderFilterIcon(option.itemType)}
-              <span>{option.label}</span>
+              <span>{tl(option.label)}</span>
             </Tabs.Trigger>
           );
           if (option.disabled && option.disabledReason) {

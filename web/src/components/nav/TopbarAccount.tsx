@@ -11,8 +11,17 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/src/components/ui/dropdown-menu";
+import { Check } from "@langfuse/icons";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
+import {
+  LOCALE_LABELS,
+  SUPPORTED_LOCALES,
+} from "@/src/features/i18n/translate";
 import { ThemeToggle } from "@/src/features/theming/ThemeToggle";
 import { useV4UpgradeUiFlag } from "@/src/features/v4-migration/useV4UpgradeUiEnabled";
 import { cn } from "@/src/utils/tailwind";
@@ -33,6 +42,7 @@ export const TopbarAccount = ({
 }) => {
   const showV4Migration = useV4UpgradeUiFlag();
   const { organization } = useQueryProjectOrOrganization();
+  const { locale, setLocale, t, tl } = useTranslation();
 
   const name = user.name ?? "";
   const email = user.email ?? "";
@@ -44,7 +54,7 @@ export const TopbarAccount = ({
           "focus-visible:ring-ring rounded-full focus-visible:ring-2 focus-visible:outline-hidden",
           className,
         )}
-        aria-label="Account menu"
+        aria-label={tl("Account menu")}
       >
         <Avatar
           size="lg"
@@ -69,11 +79,13 @@ export const TopbarAccount = ({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href={accountSettingsPath(organization?.id)}>Settings</Link>
+          <Link href={accountSettingsPath(organization?.id)}>
+            {tl("Settings")}
+          </Link>
         </DropdownMenuItem>
         {showV4Migration ? (
           <DropdownMenuItem asChild>
-            <Link href="/v4-migration">V4 migration</Link>
+            <Link href="/v4-migration">{tl("V4 migration")}</Link>
           </DropdownMenuItem>
         ) : null}
         {/* ThemeToggle stops propagation itself; keep the row from closing the
@@ -81,13 +93,31 @@ export const TopbarAccount = ({
         <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
           <ThemeToggle />
         </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            {t("language.menuLabel")}
+            <span className="ml-2 inline-flex rounded bg-black/5 p-1 text-xs dark:bg-white/10">
+              {LOCALE_LABELS[locale]}
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {SUPPORTED_LOCALES.map((option) => (
+              <DropdownMenuItem key={option} onClick={() => setLocale(option)}>
+                <span className="flex w-full items-center justify-between gap-4">
+                  {LOCALE_LABELS[option]}
+                  {option === locale ? <Check size="sm" aria-hidden /> : null}
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={() => {
             signOutCleanly().catch(() => {});
           }}
         >
-          Sign out
+          {tl("Sign out")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

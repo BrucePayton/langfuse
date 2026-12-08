@@ -18,6 +18,7 @@ import {
   type RouteGroup,
 } from "@/src/components/layouts/routes";
 import { Tooltip } from "@/src/components/design-system/Tooltip/Tooltip";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 
 export type NavMainItem = {
   title: string;
@@ -48,6 +49,7 @@ export function NavMain({
   };
 }) {
   const { state, isMobile } = useSidebar();
+  const { tl } = useTranslation();
   const isCollapsed = state === "collapsed" && !isMobile;
   return (
     <div className="contents [--sidebar-nav-leading-width:32px] [--sidebar-nav-row-height:32px]">
@@ -66,7 +68,7 @@ export function NavMain({
         Object.entries(items.grouped).map(([group, items]) => (
           <SidebarGroup key={group}>
             <SidebarGroupLabel className="gap-2">
-              {group}
+              {tl(group)}
               {ROUTE_GROUP_BADGES[group as RouteGroup]}
             </SidebarGroupLabel>
             <SidebarGroupContent>
@@ -91,6 +93,7 @@ function NavMainEntry({
   item: NavMainItem;
   isCollapsed: boolean;
 }) {
+  const { tl } = useTranslation();
   if (item.menuNode) return item.menuNode({ isCollapsed });
   if (item.disabledReason) {
     // The disabled button takes no pointer or focus events, so a focusable
@@ -118,7 +121,11 @@ function NavMainEntry({
     );
   }
   return (
-    <SidebarMenuButton asChild tooltip={item.title} isActive={item.isActive}>
+    <SidebarMenuButton
+      asChild
+      tooltip={tl(item.title)}
+      isActive={item.isActive}
+    >
       <Link href={item.url} target={item.newTab ? "_blank" : undefined}>
         <NavItemContent item={item} />
       </Link>
@@ -127,18 +134,20 @@ function NavMainEntry({
 }
 
 function NavItemContent({ item }: { item: NavMainItem }) {
+  const { tl } = useTranslation();
+  const title = tl(item.title);
   return (
     <>
       {item.icon && <item.icon size="base" />}
       {item.external ? (
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate" title={item.title}>
-            {item.title}
+          <span className="truncate" title={title}>
+            {title}
           </span>
           <ArrowUpRight size="sm" color="tertiary" aria-hidden />
         </span>
       ) : (
-        <span>{item.title}</span>
+        <span>{title}</span>
       )}
       {item.label &&
         (typeof item.label === "string" ? (

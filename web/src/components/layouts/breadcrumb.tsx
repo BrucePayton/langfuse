@@ -20,6 +20,7 @@ import { useSession } from "next-auth/react";
 import { useHasOrganizationAccess } from "@/src/features/rbac/utils/checkOrganizationAccess";
 import Link from "next/link";
 import { cn } from "@/src/utils/tailwind";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { useAppNavigation } from "@/src/components/nav/AppNavigationProvider";
 import { OrganizationDropdownMenu } from "@/src/components/OrganizationDropdownMenu/OrganizationDropdownMenu";
 import { ProjectDropdownMenu } from "@/src/components/ProjectDropdownMenu/ProjectDropdownMenu";
@@ -32,6 +33,7 @@ const BreadcrumbComponent = ({
   className?: string;
 }) => {
   const session = useSession();
+  const { tl } = useTranslation();
   const { organization, project } = useQueryProjectOrOrganization();
   const { getProjectPath, getOrgPath } = useOrgProjectSwitchPaths();
 
@@ -132,10 +134,11 @@ const BreadcrumbComponent = ({
         )}
         {items?.map((item, index) => {
           const isCurrentPage = index === items.length - 1;
+          const label = tl(item.name);
           const name = item.href ? (
-            <Link href={item.href}>{item.name}</Link>
+            <Link href={item.href}>{label}</Link>
           ) : (
-            item.name
+            label
           );
           return (
             <Fragment key={index}>

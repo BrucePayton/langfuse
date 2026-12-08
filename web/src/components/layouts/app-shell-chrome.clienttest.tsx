@@ -5,6 +5,10 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { LocaleProvider } from "@/src/features/i18n/LocaleProvider";
+import { LOCALE_COOKIE_NAME } from "@/src/features/i18n/translate";
+import { setStoredLocale } from "@/src/features/i18n/localeStore";
+import { useLayoutMetadata } from "./app-layout/hooks/useLayoutMetadata";
 import { Home, Settings } from "@langfuse/icons";
 
 import { APP_SHELL_CHROME_ROW_TEST_ID } from "@/src/components/layouts/app-shell-chrome";
@@ -107,6 +111,43 @@ const Shell = () => (
 );
 
 describe("app shell chrome row", () => {
+  it("restores Chinese navigation, titles and account actions from the locale cookie", async () => {
+    document.cookie = `${LOCALE_COOKIE_NAME}=zh-CN; path=/`;
+    function LocalizedShell() {
+      const { title } = useLayoutMetadata("Tracing", []);
+      return (
+        <>
+          <output aria-label="Document title">{title}</output>
+          <Shell />
+        </>
+      );
+    }
+
+    try {
+      render(
+        <LocaleProvider>
+          <LocalizedShell />
+        </LocaleProvider>,
+      );
+      expect(screen.getByRole("heading", { name: "链路追踪" })).toBeVisible();
+      expect(screen.getByRole("link", { name: "首页" })).toHaveAttribute(
+        "href",
+        "/",
+      );
+      expect(screen.getByLabelText("Document title")).toHaveTextContent(
+        "链路追踪 | Langfuse",
+      );
+      fireEvent.keyDown(screen.getByRole("button", { name: /Ada Lovelace/ }), {
+        key: "Enter",
+      });
+      expect(
+        await screen.findByRole("menuitem", { name: "设置" }),
+      ).toHaveAttribute("href", "/account/settings");
+    } finally {
+      act(() => setStoredLocale("en"));
+    }
+  });
+
   it("puts the sidebar and page-header dividers on the same min-h-11 row", () => {
     const { container } = render(<Shell />);
 

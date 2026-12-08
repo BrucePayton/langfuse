@@ -1,6 +1,7 @@
 /* eslint-disable @repo/no-style-props */
 import { Tabs } from "@/src/components/design-system/Tabs/Tabs";
 import { cn } from "@/src/utils/tailwind";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { useRouter } from "next/router";
 import { type ParsedUrlQuery } from "querystring";
 
@@ -34,6 +35,7 @@ export const PageTabs = ({
   scrollable = false,
 }: PageTabsProps) => {
   const router = useRouter();
+  const { tl } = useTranslation();
   return (
     <div className={cn(scrollable && "overflow-x-auto", className)}>
       <Tabs.List variant="underline">
@@ -47,7 +49,7 @@ export const PageTabs = ({
             active={tab.value === activeTab}
             onClick={tab.onClick}
             disabled={tab.disabled}
-            label={tab.label}
+            label={tl(tab.label)}
           />
         ))}
       </Tabs.List>

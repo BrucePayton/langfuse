@@ -1,4 +1,5 @@
 import { ItemBadge } from "@/src/components/ItemBadge";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { EntityTitleTabs } from "@/src/components/EntityTitleTabs";
 import BreadcrumbComponent from "@/src/components/layouts/breadcrumb";
 import { MobilePageActionsContent } from "@/src/components/layouts/MobilePageActionsContent";
@@ -30,8 +31,9 @@ export const MobilePageTitle = ({
 }: {
   headerProps: Omit<PageHeaderProps, "container">;
 }) => {
+  const { tl } = useTranslation();
   const {
-    title,
+    title: untranslatedTitle,
     titleTooltip,
     help,
     itemType,
@@ -45,6 +47,7 @@ export const MobilePageTitle = ({
     breadcrumbBadges,
     tabsProps,
   } = headerProps;
+  const title = tl(untranslatedTitle);
 
   const [isMenuOpen, setMenuOpen] = useState(false);
   const restoreFocus = useRef(true);
@@ -128,7 +131,11 @@ export const MobilePageTitle = ({
           {help && (
             <span className="shrink-0 align-middle whitespace-nowrap">
               <DocPopup
-                description={help.description}
+                description={
+                  typeof help.description === "string"
+                    ? tl(help.description)
+                    : help.description
+                }
                 href={help.href}
                 className={help.className}
               >

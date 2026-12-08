@@ -8,6 +8,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/src/components/ui/dropdown-menu";
 import { assertUnreachable } from "@/src/utils/types";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 
 type UserNavigationItemBase = {
   name: string;
@@ -41,11 +42,12 @@ function UserMenuItem({
   submenuSideOffset?: number;
 }) {
   const navigation = useAppNavigation();
+  const { tl } = useTranslation();
   if (item.type === "submenu") {
     return (
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
-          {item.content ?? item.name}
+          {item.content ?? tl(item.name)}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent sideOffset={submenuSideOffset}>
           {item.subItems.map((subItem) => (
@@ -63,7 +65,7 @@ function UserMenuItem({
           href={item.href}
           onNavigate={() => navigation?.closeTransientNavigation()}
         >
-          {item.content ?? item.name}
+          {item.content ?? tl(item.name)}
         </Link>
       </DropdownMenuItem>
     );
@@ -79,7 +81,7 @@ function UserMenuItem({
           item.onClick();
         }}
       >
-        {item.content ?? item.name}
+        {item.content ?? tl(item.name)}
       </DropdownMenuItem>
     );
   }

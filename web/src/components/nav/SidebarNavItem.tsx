@@ -5,6 +5,7 @@ import { ArrowUpRight } from "@langfuse/icons";
 import { FloatingController } from "@/src/components/design-system/FloatingController/FloatingController";
 import { cn } from "@/src/utils/tailwind";
 import styles from "./SidebarNavItem.module.css";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 
 const rowVariants = cva(
   "text-sidebar-foreground flex w-full min-w-0 items-center rounded-sm text-left text-sm whitespace-nowrap transition-colors",
@@ -39,6 +40,8 @@ function RowContent({
 }: RowContentProps & {
   isCollapsed: boolean;
 }) {
+  const { tl } = useTranslation();
+  const displayLabel = tl(label);
   return (
     <>
       <span className={styles.leading} aria-hidden="true">
@@ -47,10 +50,10 @@ function RowContent({
       <span className={styles.content} aria-hidden={isCollapsed}>
         <span className={styles.caption}>
           <span
-            title={label}
+            title={displayLabel}
             className={cn(styles.label, isLabelBold && "font-bold")}
           >
-            {label}
+            {displayLabel}
           </span>
           {external && <ArrowUpRight size="sm" color="tertiary" aria-hidden />}
           {labelBadge ? (
@@ -76,6 +79,7 @@ function NavigationTooltip({
   children: ComponentProps<typeof FloatingController>["children"];
 }) {
   const [open, setOpen] = useState(false);
+  const { tl } = useTranslation();
   return (
     <FloatingController
       enabled={isCollapsed || description !== undefined}
@@ -94,7 +98,7 @@ function NavigationTooltip({
             description && "max-w-xs whitespace-normal",
           )}
         >
-          {label}
+          {tl(label)}
           {description ? (
             <p className="mt-1 text-xs font-normal">{description}</p>
           ) : null}
@@ -124,6 +128,7 @@ function SidebarNavLink({
   ref?: Ref<HTMLAnchorElement>;
   isCollapsed?: boolean;
 }) {
+  const { tl } = useTranslation();
   const linkProps = {
     href,
     target: opensInNewTab ? "_blank" : undefined,
@@ -137,7 +142,7 @@ function SidebarNavLink({
           {...linkProps}
           onNavigate={onNavigate}
           {...getTriggerProps({ ref, onClick })}
-          aria-label={isCollapsed ? content.label : undefined}
+          aria-label={isCollapsed ? tl(content.label) : undefined}
           data-collapsed={isCollapsed}
           className={cn(
             rowVariants({ interaction: "interactive" }),
@@ -167,6 +172,7 @@ function SidebarNavButton({
     ComponentProps<"button">,
     "children" | "className" | "style" | "type"
   > & { isCollapsed?: boolean; description?: string }) {
+  const { tl } = useTranslation();
   return (
     <NavigationTooltip
       isCollapsed={isCollapsed}
@@ -177,7 +183,7 @@ function SidebarNavButton({
         <button
           {...getTriggerProps({ ...buttonProps, ref })}
           type="button"
-          aria-label={buttonProps["aria-label"] ?? label}
+          aria-label={buttonProps["aria-label"] ?? tl(label)}
           data-collapsed={isCollapsed}
           className={cn(
             rowVariants({ interaction: "interactive" }),

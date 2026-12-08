@@ -16,6 +16,7 @@ import {
   type PageTabsProps,
 } from "@/src/components/layouts/PageTabs";
 import { cn } from "@/src/utils/tailwind";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { type ReactNode } from "react";
 import {
   APP_SHELL_CHROME_ROW_CLASS,
@@ -87,6 +88,7 @@ const PageHeader = ({
   hideTitleRow = false,
 }: PageHeaderProps) => {
   const appNavigation = useAppNavigation();
+  const { tl } = useTranslation();
   const isInAppAgentLauncherVisible = useIsInAppAgentLauncherVisible();
   // The sidebar control + brand mark only make sense where a real sidebar
   // exists to toggle/mirror. On the sidebar-less MinimalLayout (public/shared
@@ -174,9 +176,13 @@ const PageHeader = ({
                   <EntityTitle
                     as="h2"
                     type={titleTabs ? undefined : itemType}
-                    title={title}
+                    title={tl(title)}
                     tooltip={titleTooltip}
-                    help={help}
+                    help={
+                      help && typeof help.description === "string"
+                        ? { ...help, description: tl(help.description) }
+                        : help
+                    }
                     data-testid="page-header-title"
                   />
                 </div>

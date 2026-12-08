@@ -1,3 +1,4 @@
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { type ReactNode, useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -70,6 +71,7 @@ export function AnnotationQueueSetupForm({
   renderLayout,
   renderSessionViewSettings,
 }: AnnotationQueueSetupFormProps) {
+  const { tl } = useTranslation();
   const formId = useId();
   const [saveFailed, setSaveFailed] = useState(false);
   const [activeTab, setActiveTab] = useState("settings");
@@ -96,7 +98,7 @@ export function AnnotationQueueSetupForm({
           context.addIssue({
             code: "custom",
             path: ["name"],
-            message: "Queue name already exists.",
+            message: tl("Queue name already exists."),
           });
         }
       }),
@@ -148,9 +150,15 @@ export function AnnotationQueueSetupForm({
     <div className="isolate flex h-full min-h-0 w-full flex-col">
       <Tabs value={activeTab} onValueChange={setActiveTab} layout="fill">
         <div className="shrink-0 px-3">
-          <Tabs.List variant="underline" layout="full" aria-label="Queue setup">
-            <Tabs.Trigger value="settings">Settings</Tabs.Trigger>
-            <Tabs.Trigger value="annotation">Annotation panel</Tabs.Trigger>
+          <Tabs.List
+            variant="underline"
+            layout="full"
+            aria-label={tl("Queue setup")}
+          >
+            <Tabs.Trigger value="settings">{tl("Settings")}</Tabs.Trigger>
+            <Tabs.Trigger value="annotation">
+              {tl("Annotation panel")}
+            </Tabs.Trigger>
           </Tabs.List>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -166,7 +174,11 @@ export function AnnotationQueueSetupForm({
           >
             <Tabs.Content value="settings">
               <div className="flex flex-col gap-4">
-                <Form.Field control={form.control} name="name" label="Name">
+                <Form.Field
+                  control={form.control}
+                  name="name"
+                  label={tl("Name")}
+                >
                   {(field) => (
                     <Input
                       id={field.id}
@@ -188,7 +200,7 @@ export function AnnotationQueueSetupForm({
                 <Form.Field
                   control={form.control}
                   name="description"
-                  label="Description (optional)"
+                  label={tl("Description (optional)")}
                 >
                   {(field) => (
                     <Textarea
@@ -214,7 +226,7 @@ export function AnnotationQueueSetupForm({
                       id={`${formId}-assignments`}
                       className="text-sm font-bold"
                     >
-                      User assignment
+                      {tl("User assignment")}
                     </h3>
                     <Controller
                       control={form.control}
@@ -251,11 +263,12 @@ export function AnnotationQueueSetupForm({
             <Tabs.Content value="annotation">
               <section
                 className="flex flex-col gap-3"
-                aria-label="Queue score configs"
+                aria-label={tl("Queue score configs")}
               >
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  Choose and arrange the score configs annotators fill out for
-                  items in this queue.
+                  {tl(
+                    "Choose and arrange the score configs annotators fill out for items in this queue.",
+                  )}
                 </p>
                 <Controller
                   control={form.control}
@@ -276,7 +289,7 @@ export function AnnotationQueueSetupForm({
                 />
                 {missingScoreConfigs ? (
                   <p role="alert" className="text-destructive text-sm">
-                    Add at least one score config before saving.
+                    {tl("Add at least one score config before saving.")}
                   </p>
                 ) : null}
               </section>
@@ -287,19 +300,21 @@ export function AnnotationQueueSetupForm({
       <div className="flex shrink-0 flex-col gap-2 border-t p-3">
         {saveFailed ? (
           <p role="alert" className="text-destructive text-sm">
-            Could not save queue setup. Your changes are still here. Try again.
+            {tl(
+              "Could not save queue setup. Your changes are still here. Try again.",
+            )}
           </p>
         ) : null}
         <div className="flex gap-2">
           <Button
-            text="Save changes"
+            text={tl("Save changes")}
             type="submit"
             form={formId}
             loading={submitting}
             disabled={disabled || !isDirty || !isValid || missingScoreConfigs}
           />
           <Button
-            text="Discard"
+            text={tl("Discard")}
             variant="secondary"
             disabled={disabled || !isDirty}
             onClick={() => {

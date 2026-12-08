@@ -1,4 +1,5 @@
 import { useRouter } from "next/router";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { AnnotationQueuesTable } from "@/src/features/annotation-queues/components/AnnotationQueuesTable";
 import { useHasProjectAccess } from "@/src/features/rbac/utils/checkProjectAccess";
 import { SupportOrUpgradePage } from "@/src/ee/features/billing/components/SupportOrUpgradePage";
@@ -12,6 +13,7 @@ import { useEntitlementLimit } from "@/src/features/entitlements/hooks";
 
 export default function AnnotationQueues() {
   const router = useRouter();
+  const { tl } = useTranslation();
   const projectId = router.query.projectId as string;
   const hasAccess = useHasProjectAccess({
     projectId: projectId,
@@ -72,7 +74,9 @@ export default function AnnotationQueues() {
                 icon={<PlusIcon size="base" aria-hidden="true" />}
                 variant="default"
               >
-                <span className="ml-1 text-sm font-normal">New queue</span>
+                <span className="ml-1 text-sm font-normal">
+                  {tl("New queue")}
+                </span>
               </ActionButton>
             ),
           }}

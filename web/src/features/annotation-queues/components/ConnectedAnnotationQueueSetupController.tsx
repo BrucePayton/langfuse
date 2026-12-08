@@ -1,3 +1,4 @@
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { type ReactNode } from "react";
 import { Button } from "@/src/components/design-system/Button/Button";
 import { Skeleton } from "@/src/components/ui/skeleton";
@@ -25,6 +26,7 @@ export function ConnectedAnnotationQueueSetupController({
   queueId: string;
   renderLayout: (content: ReactNode) => ReactNode;
 }) {
+  const { tl } = useTranslation();
   const canEdit = useHasProjectAccess({
     projectId,
     scope: "annotationQueues:CUD",
@@ -62,9 +64,9 @@ export function ConnectedAnnotationQueueSetupController({
   ) {
     return renderLayout(
       <div className="flex flex-col gap-2 p-3">
-        <p role="alert">Could not load queue setup.</p>
+        <p role="alert">{tl("Could not load queue setup.")}</p>
         <Button
-          text="Retry"
+          text={tl("Retry")}
           variant="secondary"
           onClick={() => {
             queue.refetch();

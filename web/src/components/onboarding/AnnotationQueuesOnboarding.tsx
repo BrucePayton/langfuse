@@ -1,3 +1,4 @@
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import {
   SplashScreen,
   type ValueProposition,
@@ -21,40 +22,47 @@ export function AnnotationQueuesOnboarding({
   usageLimit: ComponentProps<typeof ActionButton>["usageLimit"];
   onClick: () => void;
 }) {
+  const { tl } = useTranslation();
   const valuePropositions: ValueProposition[] = [
     {
-      title: "Manage scoring workflows",
-      description:
+      title: tl("Manage scoring workflows"),
+      description: tl(
         "Create and manage annotation queues to streamline your scoring workflows",
+      ),
       icon: ClipboardCheck,
     },
     {
-      title: "Collaborate with annotators",
-      description:
+      title: tl("Collaborate with annotators"),
+      description: tl(
         "Invite team members to annotate and evaluate your LLM outputs",
+      ),
       icon: Users,
     },
     {
-      title: "Track annotation metrics",
-      description:
+      title: tl("Track annotation metrics"),
+      description: tl(
         "Monitor annotation progress and quality metrics across your team",
+      ),
       icon: BarChart4,
     },
     {
-      title: "Baseline evaluation efforts",
-      description:
+      title: tl("Baseline evaluation efforts"),
+      description: tl(
         "Use annotation data as a baseline to evaluate your other evaluation metrics",
+      ),
       icon: GitMerge,
     },
   ];
 
   return (
     <SplashScreen
-      title="Get Started with Annotation Queues"
-      description="Annotation queues help you manage manual annotation/labeling for your LLM projects. Create queues, define annotation metrics, and track progress."
+      title={tl("Get Started with Annotation Queues")}
+      description={tl(
+        "Annotation queues help you manage manual annotation/labeling for your LLM projects. Create queues, define annotation metrics, and track progress.",
+      )}
       valuePropositions={valuePropositions}
       primaryAction={{
-        label: "Create Annotation Queue",
+        label: tl("Create Annotation Queue"),
         component: (
           <ActionButton
             variant="default"
@@ -64,12 +72,12 @@ export function AnnotationQueuesOnboarding({
             icon={<PlusIcon size="base" aria-hidden="true" />}
             size="lg"
           >
-            <span className="ml-1 text-sm font-normal">New queue</span>
+            <span className="ml-1 text-sm font-normal">{tl("New queue")}</span>
           </ActionButton>
         ),
       }}
       secondaryAction={{
-        label: "Learn More",
+        label: tl("Learn More"),
         href: "https://langfuse.com/docs/scores/annotation",
       }}
       videoSrc="https://static.langfuse.com/prod-assets/onboarding/annotation-queue-overview-v1.mp4"

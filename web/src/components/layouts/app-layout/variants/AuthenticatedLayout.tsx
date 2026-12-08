@@ -31,6 +31,12 @@ import { VersionUpdateBanner } from "@/src/features/version-update/VersionUpdate
 import { useVersionUpdatePrompt } from "@/src/features/version-update/useVersionUpdatePrompt";
 import { AppContentWithRightDrawer } from "../right-drawer/AppContentWithRightDrawer";
 import { ThemeToggle } from "@/src/features/theming/ThemeToggle";
+import { Check } from "@langfuse/icons";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
+import {
+  LOCALE_LABELS,
+  SUPPORTED_LOCALES,
+} from "@/src/features/i18n/translate";
 import {
   getAvailableCloudRegionOptions,
   getCloudRegionAuthUrl,
@@ -141,6 +147,7 @@ export function AuthenticatedLayout({
   const uiCustomization = useUiCustomization();
   const appShell = useAppShellVariant();
   const capture = usePostHogClientCapture();
+  const { locale, setLocale, t, tl } = useTranslation();
   // Account-level entry: use the raw flag (same as account settings tabs), not
   // project-scoped force-v3 suppression.
   const showV4Migration = useV4UpgradeUiFlag();
@@ -174,6 +181,7 @@ export function AuthenticatedLayout({
   const instanceMenuItems = (instanceLinks ?? []).map((link) => ({
     type: "action" as const,
     name: link.name,
+    content: link.name,
     onClick: () => {
       window.open(link.url, "_blank", "noopener,noreferrer");
     },
@@ -252,9 +260,9 @@ export function AuthenticatedLayout({
             subItems: regionMenuItems,
             content: (
               <>
-                Regions
+                {tl("Regions")}
                 <div className="ml-2 inline-flex rounded bg-black/5 p-1 text-xs dark:bg-white/10">
-                  Current: {currentRegion}
+                  {t("userMenu.current", { name: currentRegion })}
                 </div>
               </>
             ),
@@ -269,15 +277,38 @@ export function AuthenticatedLayout({
             subItems: instanceMenuItems,
             content: currentInstance ? (
               <>
-                Instances
+                {tl("Instances")}
                 <div className="ml-2 inline-flex rounded bg-black/5 p-1 text-xs dark:bg-white/10">
-                  Current: {currentInstance.name}
+                  {t("userMenu.current", { name: currentInstance.name })}
                 </div>
               </>
             ) : undefined,
           },
         ]
       : []),
+    {
+      type: "submenu" as const,
+      name: "Language",
+      subItems: SUPPORTED_LOCALES.map((option) => ({
+        type: "action" as const,
+        name: LOCALE_LABELS[option],
+        content: (
+          <span className="flex w-full items-center justify-between gap-4">
+            {LOCALE_LABELS[option]}
+            {option === locale ? <Check size="sm" aria-hidden /> : null}
+          </span>
+        ),
+        onClick: () => setLocale(option),
+      })),
+      content: (
+        <>
+          {t("language.menuLabel")}
+          <div className="ml-2 inline-flex rounded bg-black/5 p-1 text-xs dark:bg-white/10">
+            {LOCALE_LABELS[locale]}
+          </div>
+        </>
+      ),
+    },
     { type: "action" as const, name: "Sign out", onClick: onSignOut },
   ];
 

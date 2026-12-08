@@ -1,3 +1,4 @@
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { type ComponentProps, type ReactNode, useId } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
@@ -65,6 +66,7 @@ export function AnnotationQueueFormDialogContent({
   onSubmit,
   submitLabel,
 }: AnnotationQueueFormDialogContentProps) {
+  const { tl } = useTranslation();
   const formId = useId();
   const form = useForm<CreateQueueWithAssignments>({
     resolver: zodResolver(
@@ -81,7 +83,7 @@ export function AnnotationQueueFormDialogContent({
           context.addIssue({
             code: "custom",
             path: ["name"],
-            message: "Queue name already exists.",
+            message: tl("Queue name already exists."),
           });
         }
       }),
@@ -98,10 +100,10 @@ export function AnnotationQueueFormDialogContent({
   return (
     <Dialog
       stopPropagationOnEnterSpace={false}
-      title={mode === "edit" ? "Queue settings" : "New annotation queue"}
+      title={tl(mode === "edit" ? "Queue settings" : "New annotation queue")}
       actions={[
         {
-          label: submitLabel,
+          label: tl(submitLabel),
           type: "submit",
           form: formId,
           disabled: !!form.formState.errors.name,
@@ -122,7 +124,7 @@ export function AnnotationQueueFormDialogContent({
             }),
           )}
         >
-          <Form.Field control={form.control} name="name" label="Name">
+          <Form.Field control={form.control} name="name" label={tl("Name")}>
             {(field) => (
               <Input
                 id={field.id}
@@ -144,7 +146,7 @@ export function AnnotationQueueFormDialogContent({
           <Form.Field
             control={form.control}
             name="description"
-            label="Description (optional)"
+            label={tl("Description (optional)")}
           >
             {(field) => (
               <Textarea
@@ -154,7 +156,7 @@ export function AnnotationQueueFormDialogContent({
                 onChange={field.onChange}
                 onBlur={field.onBlur}
                 ref={field.ref}
-                placeholder="Add description..."
+                placeholder={tl("Add description...")}
                 aria-describedby={field.inputDescribedById}
                 aria-invalid={!!field.error}
               />
@@ -164,8 +166,8 @@ export function AnnotationQueueFormDialogContent({
             <Form.Field
               control={form.control}
               name="scoreConfigIds"
-              label="Score configs"
-              description="Choose the fields annotators will fill in."
+              label={tl("Score configs")}
+              description={tl("Choose the fields annotators will fill in.")}
             >
               {(field) => (
                 <div>
@@ -191,7 +193,7 @@ export function AnnotationQueueFormDialogContent({
                 <Accordion type="single" collapsible>
                   <Accordion.Item value="assignments">
                     <Accordion.Trigger size="sm">
-                      User assignments
+                      {tl("User assignments")}
                     </Accordion.Trigger>
                     <Accordion.Content>
                       <div className="py-3">

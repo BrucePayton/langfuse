@@ -1,5 +1,6 @@
 /* eslint-disable no-nested-ternary, @typescript-eslint/no-deprecated, react/no-unstable-nested-components -- Legacy UI usage retained during migration to design-system components. */
 import { DataTable } from "@/src/components/table/data-table";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { type LangfuseColumnDef } from "@/src/components/table/types";
 import { api } from "@/src/utils/api";
 import { safeExtract } from "@/src/utils/map-utils";
@@ -52,6 +53,7 @@ const QueueItemTableMultiSelectAction = ({
 }) => {
   const utils = api.useUtils();
   const capture = usePostHogClientCapture();
+  const { t, tl } = useTranslation();
   const [open, setOpen] = useState(false);
   const selectedItemIds = selectedItems.map((item) => item.id);
 
@@ -103,11 +105,11 @@ const QueueItemTableMultiSelectAction = ({
           {
             type: "item",
             id: "delete",
-            title: "Delete",
+            title: tl("Delete"),
             icon: Trash,
             disabled: hasDeleteAccess
               ? undefined
-              : { reason: "Missing permission to delete queue items" },
+              : { reason: tl("Missing permission to delete queue items") },
             onClick: () => {
               setOpen(true);
             },
@@ -116,7 +118,9 @@ const QueueItemTableMultiSelectAction = ({
       >
         {({ getTriggerProps }) => (
           <Button disabled={selectedItemIds.length < 1} {...getTriggerProps()}>
-            Actions ({selectedItemIds.length} selected)
+            {t("annotationQueues.actionsSelected", {
+              count: selectedItemIds.length,
+            })}
             <DropdownIndicator nudge />
           </Button>
         )}
@@ -131,11 +135,12 @@ const QueueItemTableMultiSelectAction = ({
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete queue items</DialogTitle>
+            <DialogTitle>{tl("Delete queue items")}</DialogTitle>
             <DialogDescription>
-              This action cannot be undone and removes the selected annotation
-              queue item(s), but
-              <strong> does not delete associated scores.</strong>
+              {tl(
+                "This action cannot be undone and removes the selected annotation queue item(s), but",
+              )}
+              <strong> {tl("does not delete associated scores.")}</strong>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="sm:justify-start">
@@ -155,7 +160,9 @@ const QueueItemTableMultiSelectAction = ({
                   });
               }}
             >
-              Delete {selectedItemIds.length} item(s)
+              {t("annotationQueues.deleteItems", {
+                count: selectedItemIds.length,
+              })}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -204,6 +211,7 @@ export function AnnotationQueueItemsTable({
   queueId: string;
 }) {
   const { isV4 } = useReadPath();
+  const { tl } = useTranslation();
   const [paginationState, setPaginationState] = useQueryParams({
     pageIndex: withDefault(NumberParam, 0),
     pageSize: withDefault(NumberParam, 50),
@@ -255,7 +263,7 @@ export function AnnotationQueueItemsTable({
                   setSelectedRows({});
                 }
               }}
-              aria-label="Select all"
+              aria-label={tl("Select all")}
               variant="muted"
             />
           </div>
@@ -267,7 +275,7 @@ export function AnnotationQueueItemsTable({
             <Checkbox
               checked={row.getIsSelected()}
               onCheckedChange={(value) => row.toggleSelected(!!value)}
-              aria-label="Select row"
+              aria-label={tl("Select row")}
               variant="muted"
             />
           </span>
@@ -301,15 +309,21 @@ export function AnnotationQueueItemsTable({
       cell: ({ row }) => {
         const objectType: QueueItemRowData["objectType"] =
           row.getValue("objectType");
-        return <span className="capitalize">{objectType.toLowerCase()}</span>;
+        const label = {
+          TRACE: "Trace",
+          OBSERVATION: "Observation",
+          SESSION: "Session",
+        }[objectType];
+        return <span>{tl(label)}</span>;
       },
     },
     createLinkTableColumn<QueueItemRowData, QueueItemRowData["source"]>({
       accessorKey: "source",
       header: "Source",
       headerTooltip: {
-        description:
+        description: tl(
           "Link to the source trace, observation or session based on which this item was added",
+        ),
       },
       size: 50,
       getCell: (_, { row }) => {
@@ -321,7 +335,7 @@ export function AnnotationQueueItemsTable({
             type: "link",
             props: {
               path: `/project/${projectId}/traces/${rowData.source.traceId}?observation=${rowData.source.observationId}`,
-              value: `Observation: ${rowData.source.observationId}`,
+              value: `${tl("Observation")}: ${rowData.source.observationId}`,
               icon: ListTree,
             },
           };
@@ -332,7 +346,7 @@ export function AnnotationQueueItemsTable({
             type: "link",
             props: {
               path: `/project/${projectId}/traces/${rowData.source.traceId}`,
-              value: `Trace: ${rowData.source.traceId}`,
+              value: `${tl("Trace")}: ${rowData.source.traceId}`,
               icon: ListTree,
             },
           };
@@ -342,7 +356,7 @@ export function AnnotationQueueItemsTable({
           type: "link",
           props: {
             path: `/project/${projectId}/sessions/${rowData.source.sessionId}`,
-            value: `Session: ${rowData.source.sessionId}`,
+            value: `${tl("Session")}: ${rowData.source.sessionId}`,
             icon: ListTree,
           },
         };
@@ -501,8 +515,9 @@ export function AnnotationQueueItemsTable({
                 }
         }
         help={{
-          description:
+          description: tl(
             "Add traces and/or observations to your annotation queue to have them annotated by your team across predefined dimensions.",
+          ),
           href: "https://langfuse.com/docs/evaluation/evaluation-methods/annotation-queues",
         }}
         pagination={{

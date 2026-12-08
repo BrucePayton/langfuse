@@ -1,4 +1,5 @@
 import { Card } from "@/src/components/ui/card";
+import { useTranslation } from "@/src/features/i18n/useTranslation";
 import { Badge } from "@/src/components/design-system/Badge/Badge";
 import { ScoreBadge } from "@/src/components/ScoreBadge/ScoreBadge";
 import { ScoreTag, scoreLevelFromScore } from "@/src/components/ScoreTag";
@@ -43,6 +44,7 @@ export const AnnotationDrawerSection: React.FC<
   commentFlushRef,
 }) => {
   const session = useSession();
+  const { t, tl } = useTranslation();
 
   const isLockedByOtherUser = item.lockedByUserId !== session.data?.user?.id;
   const readOnlyScores = selectReadOnlyItemScores(scores, scoreTarget, configs);
@@ -73,7 +75,9 @@ export const AnnotationDrawerSection: React.FC<
                 __rawClassName="text-dark-red mr-1"
               />
               <span className="text-dark-red text-xs">
-                Currently edited by {item.lockedByUser.name}
+                {t("annotationQueues.currentlyEditedBy", {
+                  name: item.lockedByUser.name,
+                })}
               </span>
             </div>
           ) : undefined
@@ -81,12 +85,14 @@ export const AnnotationDrawerSection: React.FC<
       />
       {readOnlyScores.length > 0 ? (
         <section
-          aria-label="Other scores"
+          aria-label={tl("Other scores")}
           className="mt-4 flex flex-col gap-2 border-t pt-3"
         >
-          <h2 className="text-sm font-bold">Other scores</h2>
+          <h2 className="text-sm font-bold">{tl("Other scores")}</h2>
           <p className="text-muted-foreground text-xs">
-            Eval, API, and annotation scores outside this queue. Read-only.
+            {tl(
+              "Eval, API, and annotation scores outside this queue. Read-only.",
+            )}
           </p>
           <ul className="ph-no-capture flex flex-col gap-2">
             {readOnlyScores.map((score) => (
@@ -99,7 +105,7 @@ export const AnnotationDrawerSection: React.FC<
                 <Badge
                   color="outline"
                   size="md"
-                  label="Source"
+                  label={tl("Source")}
                   text={score.source}
                 />
               </li>
