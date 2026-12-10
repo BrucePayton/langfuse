@@ -153,7 +153,7 @@ function renderCapacityBarSvg(params: {
     <svg
       viewBox="0 0 100 8"
       preserveAspectRatio="none"
-      className="h-2 w-full overflow-hidden rounded bg-muted"
+      className="bg-muted h-2 w-full overflow-hidden rounded"
       aria-hidden="true"
     >
       <rect x={0} y={0} width={clamped} height={8} className={fillClass} />
@@ -207,7 +207,7 @@ function renderStorageTrendSvg(params: {
 
   if (points.length < 2) {
     return (
-      <div className="rounded-md border border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+      <div className="border-border bg-muted/40 text-muted-foreground rounded-md border p-4 text-center text-xs">
         采样点不足 2 个（每 15 分钟采样一次），暂无法绘制 24 小时容量趋势曲线。
       </div>
     );
@@ -226,18 +226,24 @@ function renderStorageTrendSvg(params: {
     T + (1 - Math.max(0, Math.min(100, pct)) / 100) * (H - T - B);
 
   const usedLine = points
-    .map((p, i) => `${i === 0 ? "M" : "L"}${xOf(p.t).toFixed(1)},${yOf(p.usedPct).toFixed(1)}`)
+    .map(
+      (p, i) =>
+        `${i === 0 ? "M" : "L"}${xOf(p.t).toFixed(1)},${yOf(p.usedPct).toFixed(1)}`,
+    )
     .join(" ");
   const usedArea = `${usedLine} L${xOf(points[points.length - 1].t).toFixed(1)},${yOf(0).toFixed(1)} L${xOf(points[0].t).toFixed(1)},${yOf(0).toFixed(1)} Z`;
 
   const projLine = points
-    .map((p, i) => `${i === 0 ? "M" : "L"}${xOf(p.t).toFixed(1)},${yOf(p.projPct).toFixed(1)}`)
+    .map(
+      (p, i) =>
+        `${i === 0 ? "M" : "L"}${xOf(p.t).toFixed(1)},${yOf(p.projPct).toFixed(1)}`,
+    )
     .join(" ");
 
   return (
-    <div className="rounded-lg border border-border bg-card p-3">
-      <div className="mb-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">
+    <div className="border-border bg-card rounded-lg border p-3">
+      <div className="text-muted-foreground mb-2 flex flex-wrap items-center gap-4 text-xs">
+        <span className="text-foreground font-medium">
           24 小时容量趋势（{points.length} 个采样点）
         </span>
         <span>蓝面：文件系统总使用率</span>
@@ -399,7 +405,8 @@ export function OpsInspectConsole() {
     }
   }, []);
 
-  const refreshIntervalMs = tab === "storage" || tab === "alerts" ? 15000 : 5000;
+  const refreshIntervalMs =
+    tab === "storage" || tab === "alerts" ? 15000 : 5000;
 
   const fetchSection = useCallback(async () => {
     if (typeof document !== "undefined" && document.hidden) return;
@@ -497,7 +504,9 @@ export function OpsInspectConsole() {
           : err instanceof Error
             ? err.message
             : "无法连接 Inspect 接口。";
-        setErrorBanner(`读取失败：${msg} ${paused ? "" : `${backoffSeconds} 秒后自动重试。`}`.trim());
+        setErrorBanner(
+          `读取失败：${msg} ${paused ? "" : `${backoffSeconds} 秒后自动重试。`}`.trim(),
+        );
       } else {
         shouldScheduleNext = false;
       }
@@ -516,7 +525,15 @@ export function OpsInspectConsole() {
         }, nextDelayMs);
       }
     }
-  }, [apiRoot, paused, queueFilter, queueSearch, refreshIntervalMs, tab, token]);
+  }, [
+    apiRoot,
+    paused,
+    queueFilter,
+    queueSearch,
+    refreshIntervalMs,
+    tab,
+    token,
+  ]);
 
   useEffect(() => {
     if (paused) {
@@ -606,15 +623,15 @@ export function OpsInspectConsole() {
               >
                 {statusLabel(finding.severity)}
               </span>
-              <span className="font-bold text-foreground">{finding.title}</span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-foreground font-bold">{finding.title}</span>
+              <span className="text-muted-foreground text-xs">
                 [{finding.category}]
               </span>
             </div>
-            <div className="mt-1 text-xs text-foreground/90">
+            <div className="text-foreground/90 mt-1 text-xs">
               {finding.detail}
             </div>
-            <div className="mt-1 text-xs text-muted-foreground">
+            <div className="text-muted-foreground mt-1 text-xs">
               下一步：{finding.nextStep}
             </div>
           </div>
@@ -627,11 +644,11 @@ export function OpsInspectConsole() {
     queues?.queues.find((q) => q.queueName === selectedQueueName) ?? null;
 
   return (
-    <div className="min-h-screen bg-background text-sm text-foreground">
-      <header className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2.5">
+    <div className="bg-background text-foreground min-h-screen text-sm">
+      <header className="border-border bg-card sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2.5">
         <div className="flex items-center gap-2.5">
           <h1 className="text-base font-bold">Langfuse Inspect</h1>
-          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+          <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-xs">
             {overview?.cluster
               ? `v${overview.cluster.version} · ${overview.cluster.writeMode}`
               : "只读运维诊断"}
@@ -644,7 +661,7 @@ export function OpsInspectConsole() {
           </Link>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="text-muted-foreground ml-auto flex flex-wrap items-center gap-2 text-xs">
           <span
             className={`inline-block h-2 w-2 rounded-full ${overallIndicatorClass}`}
           />
@@ -654,7 +671,7 @@ export function OpsInspectConsole() {
             type="button"
             disabled={paused || isFetching}
             onClick={() => void fetchSection()}
-            className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50"
+            className="border-border bg-background text-foreground hover:bg-muted rounded-md border px-2.5 py-1 text-xs disabled:opacity-50"
           >
             {isFetching ? "读取中…" : "刷新"}
           </button>
@@ -672,7 +689,7 @@ export function OpsInspectConsole() {
           <button
             type="button"
             onClick={() => setShowTokenBox((v) => !v)}
-            className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground hover:bg-muted"
+            className="border-border bg-background text-foreground hover:bg-muted rounded-md border px-2.5 py-1 text-xs"
           >
             {token ? "已设口令" : "口令"}
           </button>
@@ -681,7 +698,7 @@ export function OpsInspectConsole() {
 
       {showTokenBox || authRequired ? (
         <div className="mx-auto mt-3 max-w-7xl px-4">
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3 text-xs">
+          <div className="border-border bg-card flex flex-wrap items-center gap-2 rounded-lg border p-3 text-xs">
             <span className="text-muted-foreground">
               X-Inspect-Token 口令（仅保存在当前标签页 sessionStorage）：
             </span>
@@ -690,7 +707,7 @@ export function OpsInspectConsole() {
               value={tokenDraft}
               onChange={(e) => setTokenDraft(e.target.value)}
               placeholder="输入服务端 LANGFUSE_INSPECT_TOKEN"
-              className="min-w-64 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+              className="border-border bg-background text-foreground min-w-64 rounded-md border px-2.5 py-1 text-xs"
             />
             <button
               type="button"
@@ -710,11 +727,8 @@ export function OpsInspectConsole() {
       ) : null}
 
       {errorBanner ? (
-        <div
-          role="status"
-          className="mx-auto mt-3 max-w-7xl px-4"
-        >
-          <div className="rounded-md border-l-4 border-destructive bg-destructive/10 px-3.5 py-2 text-xs text-destructive">
+        <div role="status" className="mx-auto mt-3 max-w-7xl px-4">
+          <div className="border-destructive bg-destructive/10 text-destructive rounded-md border-l-4 px-3.5 py-2 text-xs">
             {errorBanner}
           </div>
         </div>
@@ -733,9 +747,9 @@ export function OpsInspectConsole() {
             key={key}
             type="button"
             onClick={() => selectTab(key)}
-            className={`rounded-t-lg border border-b-0 border-border px-4 py-2 text-sm ${
+            className={`border-border rounded-t-lg border border-b-0 px-4 py-2 text-sm ${
               tab === key
-                ? "bg-card font-bold text-foreground"
+                ? "bg-card text-foreground font-bold"
                 : "bg-muted/60 text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -745,10 +759,10 @@ export function OpsInspectConsole() {
       </nav>
 
       <main className="mx-auto max-w-7xl px-4 pb-12">
-        <div className="rounded-b-lg rounded-tr-lg border border-border bg-card p-4">
+        <div className="border-border bg-card rounded-tr-lg rounded-b-lg border p-4">
           {tab === "overview" ? (
             !overview ? (
-              <div className="py-12 text-center text-muted-foreground">
+              <div className="text-muted-foreground py-12 text-center">
                 正在读取系统诊断快照…
               </div>
             ) : (
@@ -756,8 +770,8 @@ export function OpsInspectConsole() {
                 {renderFindingsList(overview.findings)}
 
                 <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground flex items-center justify-between text-xs">
                       <span>Postgres 数据库</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 ${statusBadgeClass(overview.cluster.postgres.status)}`}
@@ -770,15 +784,15 @@ export function OpsInspectConsole() {
                         ? `${overview.cluster.postgres.totalConnections} / ${overview.cluster.postgres.maxConnections} 连接`
                         : "连接异常"}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground mt-1 text-xs">
                       {overview.cluster.postgres.status === "ok"
                         ? `探活 ${overview.cluster.postgres.latencyMs}ms · 占用 ${overview.cluster.postgres.connectionPercent}% · 活跃查询 ${overview.cluster.postgres.activeQueries} · 库体积 ${overview.databaseStorage.postgres.status === "ok" ? formatBytes(overview.databaseStorage.postgres.databaseBytes) : "—"}`
                         : overview.cluster.postgres.error}
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground flex items-center justify-between text-xs">
                       <span>ClickHouse 分析库</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 ${statusBadgeClass(overview.cluster.clickhouse.status)}`}
@@ -791,15 +805,15 @@ export function OpsInspectConsole() {
                         ? `${overview.cluster.clickhouse.eventsLast1h.toLocaleString()} 条 / 1h`
                         : "查询异常"}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground mt-1 text-xs">
                       {overview.cluster.clickhouse.status === "ok"
                         ? `探活 ${overview.cluster.clickhouse.latencyMs}ms · v${overview.cluster.clickhouse.version} · 近3m写入 ${overview.cluster.clickhouse.hasEventsLast3m ? "有" : "无"} · 未完成Mutation ${overview.cluster.clickhouse.unfinishedMutations}`
                         : overview.cluster.clickhouse.error}
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground flex items-center justify-between text-xs">
                       <span>Redis 缓存与调度</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 ${statusBadgeClass(overview.cluster.redis.status)}`}
@@ -812,15 +826,15 @@ export function OpsInspectConsole() {
                         ? formatBytes(overview.cluster.redis.usedMemoryBytes)
                         : "不可用"}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground mt-1 text-xs">
                       {overview.cluster.redis.status === "ok"
                         ? `探活 ${overview.cluster.redis.latencyMs}ms · 客户端 ${overview.cluster.redis.connectedClients}${overview.cluster.redis.memoryPercent !== null ? ` · 内存上限 ${overview.cluster.redis.memoryPercent}%` : ""} · 驱逐键 ${overview.cluster.redis.evictedKeys}`
-                        : overview.cluster.redis.error ?? "未连接"}
+                        : (overview.cluster.redis.error ?? "未连接")}
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground flex items-center justify-between text-xs">
                       <span>宿主机与数据库存储</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 ${statusBadgeClass(
@@ -842,15 +856,15 @@ export function OpsInspectConsole() {
                           ? `CH 盘 ${overview.databaseStorage.clickhouse.disks[0].usedPercent.toFixed(1)}%`
                           : "—"}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground mt-1 text-xs">
                       {overview.hostStorage.status !== "unavailable"
                         ? `采样于 ${formatAgo(overview.hostStorage.sampledAt)} · 阈值 ${overview.hostStorage.warnPercent}% / ${overview.hostStorage.criticalPercent}%`
                         : "未挂载宿主机 status.json，已读取数据库实时磁盘容量"}
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground flex items-center justify-between text-xs">
                       <span>BullMQ 异步队列</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 ${statusBadgeClass(
@@ -866,7 +880,7 @@ export function OpsInspectConsole() {
                       {overview.queuesSummary.active} 运行 ·{" "}
                       {overview.queuesSummary.waiting} 排队
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground mt-1 text-xs">
                       延迟重试 {overview.queuesSummary.delayed} · 最老等待{" "}
                       {formatDuration(
                         overview.queuesSummary.maxWaitingAgeSeconds,
@@ -874,8 +888,8 @@ export function OpsInspectConsole() {
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground flex items-center justify-between text-xs">
                       <span>v4 事件同步 & 后台迁移</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 ${statusBadgeClass(
@@ -901,10 +915,9 @@ export function OpsInspectConsole() {
                           : "等待首次调度"
                         : "Legacy 模式"}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground mt-1 text-xs">
                       Web 运行 {formatDuration(overview.cluster.uptimeSeconds)}{" "}
-                      · RSS{" "}
-                      {formatBytes(overview.cluster.webMemoryRssBytes)}
+                      · RSS {formatBytes(overview.cluster.webMemoryRssBytes)}
                     </div>
                   </div>
                 </div>
@@ -912,10 +925,10 @@ export function OpsInspectConsole() {
                 <h2 className="mb-2 text-sm font-bold">
                   Postgres 在线进程与连接池分布（pg_stat_activity）
                 </h2>
-                <div className="overflow-x-auto rounded-lg border border-border">
+                <div className="border-border overflow-x-auto rounded-lg border">
                   <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border bg-muted/60 text-muted-foreground">
+                      <tr className="border-border bg-muted/60 text-muted-foreground border-b">
                         <th className="px-3 py-2 font-medium">
                           进程 / application_name
                         </th>
@@ -939,7 +952,7 @@ export function OpsInspectConsole() {
                         <tr>
                           <td
                             colSpan={7}
-                            className="px-3 py-6 text-center text-muted-foreground"
+                            className="text-muted-foreground px-3 py-6 text-center"
                           >
                             暂无数据库进程活动数据
                           </td>
@@ -948,12 +961,12 @@ export function OpsInspectConsole() {
                         overview.cluster.postgres.processes.map((proc, idx) => (
                           <tr
                             key={`${proc.applicationName}-${proc.clientAddr ?? "local"}-${idx}`}
-                            className="border-b border-border last:border-b-0 hover:bg-muted/30"
+                            className="border-border hover:bg-muted/30 border-b last:border-b-0"
                           >
                             <td className="px-3 py-2 font-medium">
                               {proc.applicationName}
                             </td>
-                            <td className="px-3 py-2 font-mono text-muted-foreground">
+                            <td className="text-muted-foreground px-3 py-2 font-mono">
                               {proc.clientAddr ?? "local"}
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums">
@@ -971,10 +984,10 @@ export function OpsInspectConsole() {
                             >
                               {proc.idleInTransaction}
                             </td>
-                            <td className="px-3 py-2 text-muted-foreground">
+                            <td className="text-muted-foreground px-3 py-2">
                               {formatClock(proc.startedAt)}
                             </td>
-                            <td className="px-3 py-2 text-muted-foreground">
+                            <td className="text-muted-foreground px-3 py-2">
                               {formatAgo(proc.lastActiveAt)}
                             </td>
                           </tr>
@@ -989,204 +1002,228 @@ export function OpsInspectConsole() {
 
           {tab === "storage" ? (
             !storage ? (
-              <div className="py-12 text-center text-muted-foreground">
+              <div className="text-muted-foreground py-12 text-center">
                 正在读取存储与数据库容量明细…
               </div>
             ) : (
               <div className="space-y-6">
                 {renderFindingsList(storage.findings)}
 
-                {storage.hostStorage.status !== "unavailable" ? (
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-sm font-bold">
-                        宿主机文件系统与 Docker 数据卷监控
-                      </h2>
-                      <span className="text-xs text-muted-foreground">
-                        最近采样：{formatClock(storage.hostStorage.sampledAt)}（
-                        {formatAgo(storage.hostStorage.sampledAt)}）· 预警阈值{" "}
-                        {storage.hostStorage.warnPercent}% / 严重阈值{" "}
-                        {storage.hostStorage.criticalPercent}%
-                      </span>
-                    </div>
-
-                    {storage.hostStorage.filesystems.map((fs, idx) => (
-                      <div
-                        key={fs.volumes.join(",")}
-                        className="space-y-4 rounded-lg border border-border bg-muted/20 p-4"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="font-bold">
-                            文件系统 #{idx + 1}（挂载 {fs.volumes.length}{" "}
-                            个数据卷）
-                          </div>
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(
-                              storage.hostStorage.status === "stale"
-                                ? "stale"
-                                : fs.severity,
-                            )}`}
-                          >
-                            {storage.hostStorage.status === "stale"
-                              ? "快照已过期"
-                              : statusLabel(fs.severity)}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                          <div className="rounded-md bg-card p-3">
-                            <div className="mb-1 flex justify-between text-xs">
-                              <span className="text-muted-foreground">
-                                文件系统总占用（含同盘其他服务）
-                              </span>
-                              <span className="font-bold tabular-nums">
-                                {formatBytes(fs.usedBytes)} /{" "}
-                                {formatBytes(fs.capacityBytes)}（
-                                {fs.usedPercent.toFixed(1)}%）
-                              </span>
-                            </div>
-                            {renderCapacityBarSvg({
-                              percent: fs.usedPercent,
-                              warnPercent:
-                                storage.hostStorage.status !== "unavailable"
-                                  ? storage.hostStorage.warnPercent
-                                  : 50,
-                              criticalPercent:
-                                storage.hostStorage.status !== "unavailable"
-                                  ? storage.hostStorage.criticalPercent
-                                  : 80,
-                              severity: fs.severity,
-                            })}
-                          </div>
-
-                          <div className="rounded-md bg-card p-3">
-                            <div className="mb-1 flex justify-between text-xs">
-                              <span className="text-muted-foreground">
-                                Langfuse Docker 数据卷合计
-                              </span>
-                              <span className="font-bold tabular-nums">
-                                {formatBytes(fs.projectBytes)} /{" "}
-                                {formatBytes(fs.capacityBytes)}（
-                                {fs.projectPercent.toFixed(1)}%）
-                              </span>
-                            </div>
-                            {renderCapacityBarSvg({
-                              percent: fs.projectPercent,
-                              warnPercent:
-                                storage.hostStorage.status !== "unavailable"
-                                  ? storage.hostStorage.warnPercent
-                                  : 50,
-                              criticalPercent:
-                                storage.hostStorage.status !== "unavailable"
-                                  ? storage.hostStorage.criticalPercent
-                                  : 80,
-                              severity: fs.severity,
-                            })}
-                          </div>
-                        </div>
-
-                        {fs.growth ? (
-                          <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-                            <span>
-                              观察窗口：{formatDuration(fs.growth.windowSeconds)}
-                            </span>
-                            <span>
-                              磁盘净增速：
-                              <b className="text-foreground">
-                                {fs.growth.usedGrowthBytesPerHour >= 0
-                                  ? `+${formatBytes(fs.growth.usedGrowthBytesPerHour)}/h`
-                                  : `-${formatBytes(Math.abs(fs.growth.usedGrowthBytesPerHour))}/h`}
-                              </b>
-                            </span>
-                            <span>
-                              数据卷净增速：
-                              <b className="text-foreground">
-                                {fs.growth.projectGrowthBytesPerHour >= 0
-                                  ? `+${formatBytes(fs.growth.projectGrowthBytesPerHour)}/h`
-                                  : `-${formatBytes(Math.abs(fs.growth.projectGrowthBytesPerHour))}/h`}
-                              </b>
-                            </span>
-                            <span>
-                              预计触达严重线：
-                              <b className="text-foreground">
-                                {fs.growth.estimatedDaysToCritical !== null
-                                  ? `${fs.growth.estimatedDaysToCritical} 天`
-                                  : "当前增速稳定"}
-                              </b>
-                            </span>
-                            <span>
-                              预计满盘：
-                              <b className="text-foreground">
-                                {fs.growth.estimatedDaysToFull !== null
-                                  ? `${fs.growth.estimatedDaysToFull} 天`
-                                  : "当前增速稳定"}
-                              </b>
-                            </span>
-                          </div>
-                        ) : null}
-
-                        {renderStorageTrendSvg({
-                          history: storage.hostStorage.history,
-                          filesystem: fs,
-                          warnPercent: storage.hostStorage.warnPercent,
-                          criticalPercent: storage.hostStorage.criticalPercent,
-                        })}
-
-                        {fs.volumeBreakdown.length > 0 ? (
-                          <div className="overflow-x-auto rounded-lg border border-border bg-card">
-                            <table className="w-full min-w-[560px] border-collapse text-left text-xs">
-                              <thead>
-                                <tr className="border-b border-border bg-muted/60 text-muted-foreground">
-                                  <th className="px-3 py-2 font-medium">
-                                    Docker 数据卷
-                                  </th>
-                                  <th className="px-3 py-2 text-right font-medium">
-                                    已分配容量
-                                  </th>
-                                  <th className="px-3 py-2 text-right font-medium">
-                                    占 Langfuse 卷比例
-                                  </th>
-                                  <th className="px-3 py-2 text-right font-medium">
-                                    占整盘比例
-                                  </th>
-                                  <th className="w-44 px-3 py-2 font-medium">
-                                    分布
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {fs.volumeBreakdown.map((vol) => (
-                                  <tr
-                                    key={vol.volume}
-                                    className="border-b border-border last:border-b-0"
-                                  >
-                                    <td className="px-3 py-2 font-mono font-medium">
-                                      {vol.volume}
-                                    </td>
-                                    <td className="px-3 py-2 text-right tabular-nums">
-                                      {formatBytes(vol.bytes)}
-                                    </td>
-                                    <td className="px-3 py-2 text-right tabular-nums">
-                                      {vol.percentOfProject.toFixed(1)}%
-                                    </td>
-                                    <td className="px-3 py-2 text-right tabular-nums">
-                                      {vol.percentOfCapacity.toFixed(2)}%
-                                    </td>
-                                    <td className="px-3 py-2">
-                                      {renderCapacityBarSvg({
-                                        percent: vol.percentOfProject,
-                                      })}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : null}
+                {(() => {
+                  const hostStorage = storage.hostStorage;
+                  if (hostStorage.status === "unavailable") return null;
+                  return (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-sm font-bold">
+                          宿主机文件系统与 Docker 数据卷监控
+                        </h2>
+                        <span className="text-muted-foreground text-xs">
+                          最近采样：{formatClock(hostStorage.sampledAt)}（
+                          {formatAgo(hostStorage.sampledAt)}）· 预警阈值{" "}
+                          {hostStorage.warnPercent}% / 严重阈值{" "}
+                          {hostStorage.criticalPercent}%
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                ) : null}
+
+                      {hostStorage.filesystems.map((fs, idx) => (
+                        <div
+                          key={fs.volumes.join(",")}
+                          className="border-border bg-muted/20 space-y-4 rounded-lg border p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="font-bold">
+                              文件系统 #{idx + 1}（挂载 {fs.volumes.length}{" "}
+                              个数据卷）
+                            </div>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(
+                                hostStorage.status === "stale"
+                                  ? "stale"
+                                  : fs.severity,
+                              )}`}
+                            >
+                              {hostStorage.status === "stale"
+                                ? "快照已过期"
+                                : statusLabel(fs.severity)}
+                            </span>
+                          </div>
+
+                          <div
+                            className={`grid grid-cols-1 gap-4 ${
+                              fs.inodesUsedPercent !== null &&
+                              fs.inodesUsed !== null &&
+                              fs.inodesTotal !== null
+                                ? "md:grid-cols-3"
+                                : "md:grid-cols-2"
+                            }`}
+                          >
+                            <div className="bg-card rounded-md p-3">
+                              <div className="mb-1 flex justify-between text-xs">
+                                <span className="text-muted-foreground">
+                                  文件系统总占用（含同盘其他服务）
+                                </span>
+                                <span className="font-bold tabular-nums">
+                                  {formatBytes(fs.usedBytes)} /{" "}
+                                  {formatBytes(fs.capacityBytes)}（
+                                  {fs.usedPercent.toFixed(1)}%）
+                                </span>
+                              </div>
+                              {renderCapacityBarSvg({
+                                percent: fs.usedPercent,
+                                warnPercent: hostStorage.warnPercent,
+                                criticalPercent: hostStorage.criticalPercent,
+                                severity: fs.severity,
+                              })}
+                            </div>
+
+                            <div className="bg-card rounded-md p-3">
+                              <div className="mb-1 flex justify-between text-xs">
+                                <span className="text-muted-foreground">
+                                  Langfuse Docker 数据卷合计
+                                </span>
+                                <span className="font-bold tabular-nums">
+                                  {formatBytes(fs.projectBytes)} /{" "}
+                                  {formatBytes(fs.capacityBytes)}（
+                                  {fs.projectPercent.toFixed(1)}%）
+                                </span>
+                              </div>
+                              {renderCapacityBarSvg({
+                                percent: fs.projectPercent,
+                                warnPercent: hostStorage.warnPercent,
+                                criticalPercent: hostStorage.criticalPercent,
+                                severity: fs.severity,
+                              })}
+                            </div>
+
+                            {fs.inodesUsedPercent !== null &&
+                            fs.inodesUsed !== null &&
+                            fs.inodesTotal !== null ? (
+                              <div className="bg-card rounded-md p-3">
+                                <div className="mb-1 flex justify-between text-xs">
+                                  <span className="text-muted-foreground">
+                                    文件系统 Inode 占用
+                                  </span>
+                                  <span className="font-bold tabular-nums">
+                                    {fs.inodesUsed.toLocaleString()} /{" "}
+                                    {fs.inodesTotal.toLocaleString()}（
+                                    {fs.inodesUsedPercent.toFixed(1)}%）
+                                  </span>
+                                </div>
+                                {renderCapacityBarSvg({
+                                  percent: fs.inodesUsedPercent,
+                                  warnPercent: hostStorage.warnPercent,
+                                  criticalPercent: hostStorage.criticalPercent,
+                                  severity: fs.severity,
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+
+                          {fs.growth ? (
+                            <div className="text-muted-foreground flex flex-wrap gap-4 text-xs">
+                              <span>
+                                观察窗口：
+                                {formatDuration(fs.growth.windowSeconds)}
+                              </span>
+                              <span>
+                                磁盘净增速：
+                                <b className="text-foreground">
+                                  {fs.growth.usedGrowthBytesPerHour >= 0
+                                    ? `+${formatBytes(fs.growth.usedGrowthBytesPerHour)}/h`
+                                    : `-${formatBytes(Math.abs(fs.growth.usedGrowthBytesPerHour))}/h`}
+                                </b>
+                              </span>
+                              <span>
+                                数据卷净增速：
+                                <b className="text-foreground">
+                                  {fs.growth.projectGrowthBytesPerHour >= 0
+                                    ? `+${formatBytes(fs.growth.projectGrowthBytesPerHour)}/h`
+                                    : `-${formatBytes(Math.abs(fs.growth.projectGrowthBytesPerHour))}/h`}
+                                </b>
+                              </span>
+                              <span>
+                                预计触达严重线：
+                                <b className="text-foreground">
+                                  {fs.growth.estimatedDaysToCritical !== null
+                                    ? `${fs.growth.estimatedDaysToCritical} 天`
+                                    : "当前增速稳定"}
+                                </b>
+                              </span>
+                              <span>
+                                预计满盘：
+                                <b className="text-foreground">
+                                  {fs.growth.estimatedDaysToFull !== null
+                                    ? `${fs.growth.estimatedDaysToFull} 天`
+                                    : "当前增速稳定"}
+                                </b>
+                              </span>
+                            </div>
+                          ) : null}
+
+                          {renderStorageTrendSvg({
+                            history: hostStorage.history,
+                            filesystem: fs,
+                            warnPercent: hostStorage.warnPercent,
+                            criticalPercent: hostStorage.criticalPercent,
+                          })}
+
+                          {fs.volumeBreakdown.length > 0 ? (
+                            <div className="border-border bg-card overflow-x-auto rounded-lg border">
+                              <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+                                <thead>
+                                  <tr className="border-border bg-muted/60 text-muted-foreground border-b">
+                                    <th className="px-3 py-2 font-medium">
+                                      Docker 数据卷
+                                    </th>
+                                    <th className="px-3 py-2 text-right font-medium">
+                                      已分配容量
+                                    </th>
+                                    <th className="px-3 py-2 text-right font-medium">
+                                      占 Langfuse 卷比例
+                                    </th>
+                                    <th className="px-3 py-2 text-right font-medium">
+                                      占整盘比例
+                                    </th>
+                                    <th className="w-44 px-3 py-2 font-medium">
+                                      分布
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {fs.volumeBreakdown.map((vol) => (
+                                    <tr
+                                      key={vol.volume}
+                                      className="border-border border-b last:border-b-0"
+                                    >
+                                      <td className="px-3 py-2 font-mono font-medium">
+                                        {vol.volume}
+                                      </td>
+                                      <td className="px-3 py-2 text-right tabular-nums">
+                                        {formatBytes(vol.bytes)}
+                                      </td>
+                                      <td className="px-3 py-2 text-right tabular-nums">
+                                        {vol.percentOfProject.toFixed(1)}%
+                                      </td>
+                                      <td className="px-3 py-2 text-right tabular-nums">
+                                        {vol.percentOfCapacity.toFixed(2)}%
+                                      </td>
+                                      <td className="px-3 py-2">
+                                        {renderCapacityBarSvg({
+                                          percent: vol.percentOfProject,
+                                        })}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <div>
@@ -1196,7 +1233,7 @@ export function OpsInspectConsole() {
                       </h2>
                       {storage.databaseStorage.clickhouse.status === "ok" &&
                       storage.databaseStorage.clickhouse.disks[0] ? (
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-muted-foreground text-xs">
                           磁盘剩余{" "}
                           {formatBytes(
                             storage.databaseStorage.clickhouse.disks[0]
@@ -1210,10 +1247,10 @@ export function OpsInspectConsole() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="overflow-x-auto rounded-lg border border-border">
+                    <div className="border-border overflow-x-auto rounded-lg border">
                       <table className="w-full min-w-[480px] border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-border bg-muted/60 text-muted-foreground">
+                          <tr className="border-border bg-muted/60 text-muted-foreground border-b">
                             <th className="px-3 py-2 font-medium">表名</th>
                             <th className="px-3 py-2 text-right font-medium">
                               行数
@@ -1235,7 +1272,7 @@ export function OpsInspectConsole() {
                             <tr>
                               <td
                                 colSpan={5}
-                                className="px-3 py-6 text-center text-destructive"
+                                className="text-destructive px-3 py-6 text-center"
                               >
                                 {storage.databaseStorage.clickhouse.error}
                               </td>
@@ -1245,7 +1282,7 @@ export function OpsInspectConsole() {
                             <tr>
                               <td
                                 colSpan={5}
-                                className="px-3 py-6 text-center text-muted-foreground"
+                                className="text-muted-foreground px-3 py-6 text-center"
                               >
                                 暂无 ClickHouse 活跃分区数据
                               </td>
@@ -1255,7 +1292,7 @@ export function OpsInspectConsole() {
                               (tbl) => (
                                 <tr
                                   key={tbl.table}
-                                  className="border-b border-border last:border-b-0 hover:bg-muted/30"
+                                  className="border-border hover:bg-muted/30 border-b last:border-b-0"
                                 >
                                   <td className="px-3 py-2 font-mono font-medium">
                                     {tbl.table}
@@ -1266,13 +1303,13 @@ export function OpsInspectConsole() {
                                   <td className="px-3 py-2 text-right font-medium tabular-nums">
                                     {formatBytes(tbl.compressedBytes)}
                                   </td>
-                                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                                  <td className="text-muted-foreground px-3 py-2 text-right tabular-nums">
                                     {formatBytes(tbl.uncompressedBytes)}
                                     {tbl.compressionRatio
                                       ? ` (${tbl.compressionRatio}x)`
                                       : ""}
                                   </td>
-                                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                                  <td className="text-muted-foreground px-3 py-2 text-right tabular-nums">
                                     {tbl.activeParts}
                                   </td>
                                 </tr>
@@ -1290,7 +1327,7 @@ export function OpsInspectConsole() {
                         Postgres 库与 Top 表占用（pg_stat_user_tables）
                       </h2>
                       {storage.databaseStorage.postgres.status === "ok" ? (
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-muted-foreground text-xs">
                           库总计{" "}
                           {formatBytes(
                             storage.databaseStorage.postgres.databaseBytes,
@@ -1298,10 +1335,10 @@ export function OpsInspectConsole() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="overflow-x-auto rounded-lg border border-border">
+                    <div className="border-border overflow-x-auto rounded-lg border">
                       <table className="w-full min-w-[480px] border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-border bg-muted/60 text-muted-foreground">
+                          <tr className="border-border bg-muted/60 text-muted-foreground border-b">
                             <th className="px-3 py-2 font-medium">表名</th>
                             <th className="px-3 py-2 text-right font-medium">
                               估算行数
@@ -1323,7 +1360,7 @@ export function OpsInspectConsole() {
                             <tr>
                               <td
                                 colSpan={5}
-                                className="px-3 py-6 text-center text-destructive"
+                                className="text-destructive px-3 py-6 text-center"
                               >
                                 {storage.databaseStorage.postgres.error}
                               </td>
@@ -1333,7 +1370,7 @@ export function OpsInspectConsole() {
                             <tr>
                               <td
                                 colSpan={5}
-                                className="px-3 py-6 text-center text-muted-foreground"
+                                className="text-muted-foreground px-3 py-6 text-center"
                               >
                                 暂无 Postgres 用户表数据
                               </td>
@@ -1343,7 +1380,7 @@ export function OpsInspectConsole() {
                               (tbl) => (
                                 <tr
                                   key={tbl.table}
-                                  className="border-b border-border last:border-b-0 hover:bg-muted/30"
+                                  className="border-border hover:bg-muted/30 border-b last:border-b-0"
                                 >
                                   <td className="px-3 py-2 font-mono font-medium">
                                     {tbl.table}
@@ -1354,10 +1391,10 @@ export function OpsInspectConsole() {
                                   <td className="px-3 py-2 text-right font-medium tabular-nums">
                                     {formatBytes(tbl.totalBytes)}
                                   </td>
-                                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                                  <td className="text-muted-foreground px-3 py-2 text-right tabular-nums">
                                     {formatBytes(tbl.tableBytes)}
                                   </td>
-                                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                                  <td className="text-muted-foreground px-3 py-2 text-right tabular-nums">
                                     {formatBytes(tbl.indexBytes)}
                                   </td>
                                 </tr>
@@ -1375,36 +1412,36 @@ export function OpsInspectConsole() {
 
           {tab === "queues" ? (
             !queues ? (
-              <div className="py-12 text-center text-muted-foreground">
+              <div className="text-muted-foreground py-12 text-center">
                 正在读取 BullMQ 异步队列快照…
               </div>
             ) : (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="text-xs text-muted-foreground">执行中</div>
-                    <div className="mt-1 text-xl font-bold tabular-nums text-blue-600 dark:text-blue-400">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground text-xs">执行中</div>
+                    <div className="mt-1 text-xl font-bold text-blue-600 tabular-nums dark:text-blue-400">
                       {queues.totals.active}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground text-xs">
                       排队待处理
                     </div>
                     <div className="mt-1 text-xl font-bold tabular-nums">
                       {queues.totals.waiting}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground text-xs">
                       延迟 / 重试等待
                     </div>
                     <div className="mt-1 text-xl font-bold tabular-nums">
                       {queues.totals.delayed}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground text-xs">
                       失败任务 (DLQ)
                     </div>
                     <div
@@ -1415,8 +1452,8 @@ export function OpsInspectConsole() {
                       {queues.totals.failed}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-muted/50 p-3">
-                    <div className="text-xs text-muted-foreground">
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground text-xs">
                       最老等待时长
                     </div>
                     <div className="mt-1 text-xl font-bold tabular-nums">
@@ -1451,14 +1488,14 @@ export function OpsInspectConsole() {
                     value={queueSearch}
                     onChange={(e) => setQueueSearch(e.target.value)}
                     placeholder="搜索队列名称或分类 (ingestion / evaluation…)"
-                    className="min-w-64 rounded-md border border-border bg-background px-3 py-1 text-xs text-foreground"
+                    className="border-border bg-background text-foreground min-w-64 rounded-md border px-3 py-1 text-xs"
                   />
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-border">
+                <div className="border-border overflow-x-auto rounded-lg border">
                   <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border bg-muted/60 text-muted-foreground">
+                      <tr className="border-border bg-muted/60 text-muted-foreground border-b">
                         <th className="px-3 py-2 font-medium">逻辑队列名</th>
                         <th className="px-3 py-2 font-medium">分类</th>
                         <th className="px-3 py-2 text-right font-medium">
@@ -1487,7 +1524,7 @@ export function OpsInspectConsole() {
                         <tr>
                           <td
                             colSpan={9}
-                            className="px-3 py-6 text-center text-muted-foreground"
+                            className="text-muted-foreground px-3 py-6 text-center"
                           >
                             当前筛选条件下无匹配队列
                           </td>
@@ -1497,7 +1534,7 @@ export function OpsInspectConsole() {
                           <tr
                             key={q.queueName}
                             onClick={() => setSelectedQueueName(q.queueName)}
-                            className={`cursor-pointer border-b border-border last:border-b-0 hover:bg-muted/40 ${
+                            className={`border-border hover:bg-muted/40 cursor-pointer border-b last:border-b-0 ${
                               selectedQueueName === q.queueName
                                 ? "bg-muted/50"
                                 : ""
@@ -1506,10 +1543,10 @@ export function OpsInspectConsole() {
                             <td className="px-3 py-2 font-mono font-medium">
                               {q.queueName}
                             </td>
-                            <td className="px-3 py-2 text-muted-foreground">
+                            <td className="text-muted-foreground px-3 py-2">
                               {q.category}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                            <td className="text-muted-foreground px-3 py-2 text-right tabular-nums">
                               {q.shards}
                             </td>
                             <td className="px-3 py-2">
@@ -1530,9 +1567,7 @@ export function OpsInspectConsole() {
                             </td>
                             <td
                               className={`px-3 py-2 text-right tabular-nums ${
-                                q.failed > 0
-                                  ? "font-bold text-destructive"
-                                  : ""
+                                q.failed > 0 ? "text-destructive font-bold" : ""
                               }`}
                             >
                               {q.failed}
@@ -1550,20 +1585,21 @@ export function OpsInspectConsole() {
                 {selectedQueue && selectedQueue.recentFailures.length > 0 ? (
                   <div>
                     <h2 className="mb-2 text-sm font-bold">
-                      最近失败任务报错：{selectedQueue.queueName}（仅展示脱敏元数据，不读取业务载荷）
+                      最近失败任务报错：{selectedQueue.queueName}
+                      （仅展示脱敏元数据，不读取业务载荷）
                     </h2>
                     <div className="space-y-2">
                       {selectedQueue.recentFailures.map((item) => (
                         <div
                           key={`${item.shardName}-${item.jobId}`}
-                          className="rounded-md border-l-4 border-destructive bg-muted/50 p-3 font-mono text-xs"
+                          className="border-destructive bg-muted/50 rounded-md border-l-4 p-3 font-mono text-xs"
                         >
-                          <div className="mb-1 text-muted-foreground">
+                          <div className="text-muted-foreground mb-1">
                             分片={item.shardName} · jobId={item.jobId} · 名称=
-                            {item.jobName} · 尝试={item.attemptsMade} 次 · 失败于{" "}
-                            {formatClock(item.finishedAt)}
+                            {item.jobName} · 尝试={item.attemptsMade} 次 ·
+                            失败于 {formatClock(item.finishedAt)}
                           </div>
-                          <div className="whitespace-pre-wrap break-all text-destructive">
+                          <div className="text-destructive break-all whitespace-pre-wrap">
                             {item.failedReason}
                           </div>
                         </div>
@@ -1577,7 +1613,7 @@ export function OpsInspectConsole() {
 
           {tab === "alerts" ? (
             !alerts ? (
-              <div className="py-12 text-center text-muted-foreground">
+              <div className="text-muted-foreground py-12 text-center">
                 正在读取项目告警配置…
               </div>
             ) : (
@@ -1587,14 +1623,14 @@ export function OpsInspectConsole() {
                     运维项目业务监控告警（Project ID:{" "}
                     {alerts.projectId ?? "未配置"}）
                   </h2>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-muted-foreground text-xs">
                     共 {alerts.alerts.length} 条告警规则
                   </span>
                 </div>
-                <div className="overflow-x-auto rounded-lg border border-border">
+                <div className="border-border overflow-x-auto rounded-lg border">
                   <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border bg-muted/60 text-muted-foreground">
+                      <tr className="border-border bg-muted/60 text-muted-foreground border-b">
                         <th className="px-3 py-2 font-medium">告警名称</th>
                         <th className="px-3 py-2 font-medium">启停状态</th>
                         <th className="px-3 py-2 font-medium">当前严重度</th>
@@ -1609,7 +1645,7 @@ export function OpsInspectConsole() {
                         <tr>
                           <td
                             colSpan={7}
-                            className="px-3 py-6 text-center text-muted-foreground"
+                            className="text-muted-foreground px-3 py-6 text-center"
                           >
                             当前项目暂无配置的业务告警规则
                           </td>
@@ -1618,7 +1654,7 @@ export function OpsInspectConsole() {
                         alerts.alerts.map((alert) => (
                           <tr
                             key={alert.id}
-                            className="border-b border-border last:border-b-0 hover:bg-muted/30"
+                            className="border-border hover:bg-muted/30 border-b last:border-b-0"
                           >
                             <td className="px-3 py-2 font-medium">
                               {alert.name}
@@ -1637,7 +1673,7 @@ export function OpsInspectConsole() {
                                 {statusLabel(alert.severity)}
                               </span>
                             </td>
-                            <td className="px-3 py-2 font-mono text-muted-foreground">
+                            <td className="text-muted-foreground px-3 py-2 font-mono">
                               {alert.view} · {alert.metric}
                             </td>
                             <td className="px-3 py-2 font-mono">
@@ -1646,7 +1682,7 @@ export function OpsInspectConsole() {
                                 ? ` (预警 ${alert.warningThreshold})`
                                 : ""}
                             </td>
-                            <td className="px-3 py-2 text-muted-foreground">
+                            <td className="text-muted-foreground px-3 py-2">
                               {formatClock(alert.updatedAt)}
                             </td>
                             <td className="px-3 py-2">

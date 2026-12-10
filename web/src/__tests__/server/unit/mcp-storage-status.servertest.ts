@@ -163,6 +163,132 @@ describe("MCP storage status and ops inspect diagnostics", () => {
     });
   });
 
+  it("raises critical storage alerts and findings on inode exhaustion when byte usage is low", async () => {
+    await writeFile(
+      path,
+      JSON.stringify({
+        sampledAt: new Date(now).toISOString(),
+        thresholdPercent: 50,
+        warnPercent: 50,
+        criticalPercent: 80,
+        filesystems: [
+          {
+            volumes: ["langfuse_minio_data"],
+            volumeBytes: { langfuse_minio_data: 40 },
+            capacityBytes: 1000,
+            usedBytes: 100,
+            projectBytes: 40,
+            inodesTotal: 10000,
+            inodesUsed: 8500,
+          },
+        ],
+      }),
+    );
+
+    const status = await readStorageStatus(path, now);
+    expect(status).toMatchObject({
+      status: "alert",
+      severity: "critical",
+      filesystems: [
+        {
+          usedPercent: 10,
+          projectPercent: 4,
+          inodesTotal: 10000,
+          inodesUsed: 8500,
+          inodesUsedPercent: 85,
+          severity: "critical",
+          alertReasons: ["filesystem_inode_usage"],
+        },
+      ],
+    });
+
+    const diagnosis = buildOpsDiagnosis({
+      cluster: {
+        generatedAt: "2026-12-03T01:00:00Z",
+        version: "4.86.0",
+        writeMode: "events_only",
+        uptimeSeconds: 3600,
+        webMemoryRssBytes: 128 * 1024 * 1024,
+        postgres: {
+          status: "ok",
+          latencyMs: 2,
+          totalConnections: 5,
+          maxConnections: 100,
+          connectionPercent: 5,
+          activeQueries: 1,
+          idleInTransaction: 0,
+          longestQuerySeconds: 0,
+          processes: [],
+        },
+        clickhouse: {
+          status: "ok",
+          latencyMs: 4,
+          version: "26.3",
+          hasEventsLast3m: true,
+          eventsLast1h: 50,
+          unfinishedMutations: 0,
+          failingMutations: 0,
+        },
+        redis: {
+          status: "ok",
+          latencyMs: 1,
+          usedMemoryBytes: 16 * 1024 * 1024,
+          maxMemoryBytes: 512 * 1024 * 1024,
+          memoryPercent: 3.1,
+          evictedKeys: 0,
+          connectedClients: 4,
+        },
+        eventPropagation: {
+          enabled: true,
+          lastRunStartedAt: "2026-12-03T00:59:00Z",
+          secondsSinceLastRun: 60,
+          lastProcessedPartition: "2026-12-03T00:58:00Z",
+          propagationDelaySeconds: 120,
+          thresholdSeconds: 900,
+          stuck: false,
+        },
+        backgroundMigrations: { status: "ok", items: [] },
+      },
+      hostStorage: status,
+      databaseStorage: {
+        clickhouse: {
+          status: "ok",
+          disks: [],
+          tables: [],
+          mutations: {
+            unfinishedCount: 0,
+            failingCount: 0,
+            oldestAgeSeconds: 0,
+          },
+        },
+        postgres: { status: "ok", databaseBytes: 1024, tables: [] },
+      },
+      queues: {
+        generatedAt: "2026-12-03T01:00:00Z",
+        status: "ok",
+        totals: {
+          queuesTotal: 1,
+          queuesWithBacklog: 0,
+          queuesWithFailures: 0,
+          waiting: 0,
+          active: 0,
+          delayed: 0,
+          failed: 0,
+          maxWaitingAgeSeconds: null,
+        },
+        queues: [],
+      },
+    });
+
+    expect(diagnosis.overallStatus).toBe("critical");
+    expect(diagnosis.findings[0]).toMatchObject({
+      code: "host_storage_critical",
+      severity: "critical",
+    });
+    expect(diagnosis.findings[0]?.title).toContain("Inode 85.0%");
+    expect(diagnosis.summaryText).toContain("Inode 85.0%");
+  });
+
   it("restricts all ops tools to external keys for the configured operator project", () => {
     const context = { ...mockServerContext(), projectId: "operations-project" };
     expect(storageFeature.isEnabled(context)).toBe(true);

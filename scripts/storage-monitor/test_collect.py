@@ -190,6 +190,56 @@ class CollectorTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing Compose volumes"):
                 collect.volume_mounts("langfuse")
 
+    def test_inode_exhaustion_alerts_even_when_byte_usage_is_low(self):
+        mounts = {key: Path("/fixture") / key for key in collect.VOLUMES}
+
+        def device(_mount):
+            return SimpleNamespace(st_dev=1)
+
+        def filesystem(_mount):
+            return SimpleNamespace(
+                f_frsize=1024,
+                f_blocks=1000,
+                f_bfree=900,
+                f_files=10000,
+                f_ffree=1200,
+            )
+
+        def du(*args):
+            return f"1024\t{args[-1]}\n"
+
+        with (
+            patch.object(collect, "volume_mounts", return_value=mounts),
+            patch.object(collect, "command", side_effect=du),
+            patch.object(collect.os, "statvfs", side_effect=filesystem),
+            patch.object(Path, "stat", autospec=True, side_effect=device),
+        ):
+            snapshot = collect.sample("langfuse", warn_percent=50, critical_percent=80)
+
+        fs = snapshot["filesystems"][0]
+        self.assertEqual(fs["inodesTotal"], 10000)
+        self.assertEqual(fs["inodesUsed"], 8800)
+
+        breaches = collect.evaluate_breaches(snapshot)
+        self.assertEqual(len(breaches), 1)
+        self.assertEqual(breaches[0]["reason"], "filesystem_inode_usage")
+        self.assertEqual(breaches[0]["severity"], "critical")
+
+        sent = []
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "alert-state.json"
+            with patch.object(collect, "post_json", side_effect=lambda u, p: sent.append((u, p))):
+                collect.dispatch_webhook_alerts(
+                    snapshot,
+                    "https://open.feishu.cn/open-apis/bot/v2/hook/test-token",
+                    3600,
+                    state_path,
+                    now_epoch=1000,
+                )
+        self.assertEqual(len(sent), 1)
+        self.assertIn("Inode: 8,800 / 10,000 (88.0%)", sent[0][1]["content"]["text"])
+        self.assertIn("filesystem_inode_usage>=80%(critical)", sent[0][1]["content"]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()

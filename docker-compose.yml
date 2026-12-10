@@ -14,6 +14,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       clickhouse:
@@ -239,7 +241,7 @@ services:
     entrypoint: sh
     # create the 'langfuse' bucket before starting the service
     command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
-    environment:
+    environment: &langfuse-minio-env
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-miniosecret} # CHANGEME
     ports:
@@ -253,6 +255,46 @@ services:
       timeout: 5s
       retries: 5
       start_period: 1s
+
+  minio-init:
+    image: cgr.dev/chainguard/minio
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment: *langfuse-minio-env
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        BUCKET="${LANGFUSE_S3_EVENT_UPLOAD_BUCKET:-langfuse}"
+        PREFIX="${LANGFUSE_S3_EVENT_UPLOAD_PREFIX:-events/}"
+        RETENTION_DAYS="${LANGFUSE_S3_EVENT_RETENTION_DAYS:-3}"
+        case "$$RETENTION_DAYS" in
+          ''|*[!0-9]*|0)
+            exit 0
+            ;;
+        esac
+        if [ -z "$$PREFIX" ]; then
+          exit 0
+        fi
+        mc alias set lflocal http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
+        mc mb --ignore-existing "lflocal/$$BUCKET" >/dev/null
+        EXISTING=$$(mc ilm rule ls --json "lflocal/$$BUCKET" 2>/dev/null || true)
+        case "$$EXISTING" in
+          *'"Expiration":{"Days":'"$$RETENTION_DAYS"'},"Filter":{"Prefix":"'"$$PREFIX"'"}'*)
+            ;;
+          *'"Filter":{"Prefix":"'"$$PREFIX"'"},"ID":"'*)
+            AFTER_FILTER=$${EXISTING#*'"Filter":{"Prefix":"'"$$PREFIX"'"},"ID":"'}
+            RULE_ID=$${AFTER_FILTER%%'"'*}
+            if [ -n "$$RULE_ID" ]; then
+              mc ilm rule edit --id "$$RULE_ID" --expire-days "$$RETENTION_DAYS" "lflocal/$$BUCKET" >/dev/null
+            fi
+            ;;
+          *)
+            mc ilm rule add --prefix "$$PREFIX" --expire-days "$$RETENTION_DAYS" "lflocal/$$BUCKET" >/dev/null
+            ;;
+        esac
 
   redis:
     image: docker.io/redis:7
