@@ -24,7 +24,7 @@
 ./scripts/build-acr.sh --push
 ```
 
-记录输出末尾的 `ACR_LANGFUSE_TAG`（形如 `4-<short-sha>-amd64`）和三个镜像的 `RepoDigest`。构建同时写出 `release.env`（ACR 地址、平台、应用标签与 digest），把它复制到部署机仓库根目录。构建出的 Web 镜像已带 `NEXT_PUBLIC_BASE_PATH=/langfuse`。
+记录输出末尾的 `ACR_LANGFUSE_TAG`（形如 `4-<short-sha>-amd64`）和三个镜像的 `RepoDigest`。构建同时写出 `release.env`（ACR 地址、平台、应用标签与 digest），把它提交到 `release` 分支；部署机 `git pull` 后即可使用。构建出的 Web 镜像已带 `NEXT_PUBLIC_BASE_PATH=/langfuse`。
 
 ## 2. 部署前备份数据
 
@@ -46,6 +46,7 @@
 ## 3. 固定版本部署
 
 ```bash
+git pull
 ./scripts/deploy-acr.sh --release-file release.env
 # 没有 release.env 时
 ./scripts/deploy-acr.sh --tag 4-<short-sha>-amd64

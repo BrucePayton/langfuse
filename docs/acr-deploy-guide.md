@@ -56,7 +56,7 @@ chmod 600 .env
 
 ### 3.1 ACR 镜像变量（多数可省略）
 
-构建脚本会写出 `release.env`，包含 `ACR_IMAGE_ROOT`、`ACR_IMAGE_PLATFORM`、`ACR_LANGFUSE_TAG` 和 `ACR_LANGFUSE_WEB_TAG`。复制到部署机后，部署时用 `--release-file release.env` 传入，`.env` 中不必重复这些值。
+构建脚本会写出 `release.env`，包含 `ACR_IMAGE_ROOT`、`ACR_IMAGE_PLATFORM`、`ACR_LANGFUSE_TAG` 和 `ACR_LANGFUSE_WEB_TAG`。把它提交到 `release` 后，部署机拉取代码即可用 `--release-file release.env` 部署，`.env` 中不必重复这些值。
 
 基础服务标签在 `docker-compose.acr.yml` 中已有默认值，只有 ACR 镜像使用了不同标签时才需要在 `.env` 覆盖：
 
@@ -164,7 +164,7 @@ git status                  # 确认工作树干净
 4. 输出 `GIT_COMMIT`、`ACR_LANGFUSE_TAG` 与三个镜像的 digest。
 5. 写出部署清单 `release.env`（默认 `./release.env`；`--release-file <path>` 改路径，`--no-release-file` 关闭），包含 ACR 地址、平台、应用标签和 digest 注释。
 
-把 `release.env` 随发布归档并复制到部署机仓库根目录；它已被 `.gitignore` / `.dockerignore` 排除，不要提交。不要覆盖或复用已发布的版本标签；每次发布用新 commit 生成新标签。
+把 `release.env` 和代码一起提交到 `release` 分支；部署机 `git pull` 后就得到该发布清单。`release.env` 仍在 `.dockerignore` 中，不会进入镜像构建上下文。清单提交会让 HEAD 再前进一个提交，镜像标签仍指向构建时的 commit，部署以清单中的标签为准。不要覆盖或复用已发布的版本标签；每次发布用新 commit 生成新标签。
 
 可选参数：`--tag <tag>` 自定义标签、`--no-latest` 不推送 `latest-amd64`、`--platform <platform>` 指定架构、`--release-file <path>` / `--no-release-file` 控制部署清单。
 
@@ -173,7 +173,7 @@ git status                  # 确认工作树干净
 在部署机仓库根目录执行：
 
 ```bash
-# release.env 由构建机生成并复制到仓库根目录
+# release.env 由构建机生成并提交到 release 分支
 # 已有数据时必须先备份；首次部署可跳过
 ./scripts/backup-acr.sh --release-file release.env
 
@@ -217,7 +217,7 @@ curl -fsS 'http://127.0.0.1:3030/api/health'
 ## 7. 日常升级
 
 1. 在构建机把 `release` 更新到目标 commit，执行 `./scripts/build-acr.sh --push`，生成新的 `release.env`。
-2. 把 `release.env` 复制到部署机仓库根目录，备份数据：`./scripts/backup-acr.sh --release-file release.env`（或部署时加 `--backup`）。
+2. 把 `release.env` 提交并推送后，在部署机 `git pull`，备份数据：`./scripts/backup-acr.sh --release-file release.env`（或部署时加 `--backup`）。
 3. 固定版本部署：`./scripts/deploy-acr.sh --release-file release.env`。
 4. 按第 6 节验收，并保存新的 Image ID。
 
@@ -312,7 +312,7 @@ docker compose --env-file .env -f docker-compose.yml -f docker-compose.acr.yml c
 - **项目名一致**：始终在同一个仓库目录、用同一套 compose 文件与 `.env` 部署，保证 Compose 项目名和数据卷不变。
 - **备份保留**：`./backups/` 只在本机保留最近若干份，并定期复制到异地存储；备份含数据库明文，按敏感数据管理。
 - **标签不可变**：生产环境固定使用 `4-<sha>-amd64`，`latest-amd64` 仅作便利别名；不要覆盖已发布标签。
-- **发布清单归档**：`release.env` 不提交 Git，按发布版本归档；回滚时使用对应的清单，保证镜像、平台与标签可复现。
+- **发布清单归档**：`release.env` 提交到 `release` 分支，随版本可回溯；回滚时 checkout 对应提交的清单，保证镜像、平台与标签可复现。
 - **日志轮转**：`docker-compose.acr.yml` 为全部服务启用 json-file `max-size=50m`、`max-file=5`。
 - **权限**：`.env` 保持 `600`；部署用户需在 `docker` 组内，存储监控安装需要 root 或 sudo。
 - **升级窗口**：迁移在 Web 启动时执行，无法自动回退；升级前必须备份，破坏性迁移需安排停机窗口。
