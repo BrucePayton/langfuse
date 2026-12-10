@@ -9,17 +9,18 @@ Usage: ./scripts/deploy-acr.sh [options]
 
 Deploy the Langfuse application images published to ACR and verify both the web
 and worker health endpoints. The image tag is resolved from --tag, then
-ACR_LANGFUSE_TAG in the environment, then ACR_LANGFUSE_TAG in the env file, then
-the latest-amd64 alias.
+ACR_LANGFUSE_TAG in the environment, then the release manifest, then the env
+file, then the latest-amd64 alias.
 
 Options:
-  --tag <tag>       Application image tag to deploy, e.g. 4-abc123456-amd64
-  --backup          Back up Postgres, ClickHouse, and MinIO data before deploying
-  --env-file <path> Compose env file (default: .env)
-  -h, --help        Show this help message
+  --tag <tag>            Application image tag, e.g. 4-abc123456-amd64
+  --release-file <path>  Release manifest written by build-acr.sh, e.g. release.env
+  --backup               Back up Postgres, ClickHouse, and MinIO data before deploying
+  --env-file <path>      Compose env file (default: .env)
+  -h, --help             Show this help message
 
 Examples:
-  ./scripts/deploy-acr.sh --tag 4-abc123456-amd64
+  ./scripts/deploy-acr.sh --release-file release.env
   ./scripts/deploy-acr.sh --backup --tag 4-abc123456-amd64
 EOF
 }
@@ -27,6 +28,7 @@ EOF
 TAG=""
 DO_BACKUP=false
 ENV_FILE=".env"
+RELEASE_FILE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -50,6 +52,14 @@ while [ $# -gt 0 ]; do
       ENV_FILE="$2"
       shift 2
       ;;
+    --release-file)
+      if [ $# -lt 2 ]; then
+        echo "ERROR: --release-file requires a value." >&2
+        exit 1
+      fi
+      RELEASE_FILE="$2"
+      shift 2
+      ;;
     -h | --help)
       usage
       exit 0
@@ -68,15 +78,17 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 ENV_FILE_ABS="$(cd -- "$(dirname -- "$ENV_FILE")" && pwd)/$(basename -- "$ENV_FILE")"
 
-# Reads a variable from the environment first, then from the env file. Handles
-# the quoted values and inline comments that Compose env files commonly use.
-env_value() {
-  local name="$1" value line
-  if [ -n "${!name:-}" ]; then
-    printf '%s' "${!name}"
-    return 0
-  fi
-  line="$(grep -E "^[[:space:]]*${name}=" "$ENV_FILE" 2>/dev/null | tail -n 1 || true)"
+if [ -n "$RELEASE_FILE" ] && [ ! -f "$RELEASE_FILE" ]; then
+  echo "ERROR: release manifest ${RELEASE_FILE} not found." >&2
+  exit 1
+fi
+
+# Reads a variable from one env file, handling the quoted values and inline
+# comments that Compose env files commonly use.
+env_file_value() {
+  local file="$1" name="$2" value line
+  [ -f "$file" ] || return 0
+  line="$(grep -E "^[[:space:]]*${name}=" "$file" 2>/dev/null | tail -n 1 || true)"
   if [ -z "$line" ]; then
     return 0
   fi
@@ -98,6 +110,24 @@ env_value() {
       ;;
   esac
   printf '%s' "$value"
+}
+
+# The process environment wins over the release manifest, which wins over the
+# base env file.
+env_value() {
+  local name="$1" value
+  if [ -n "${!name:-}" ]; then
+    printf '%s' "${!name}"
+    return 0
+  fi
+  if [ -n "$RELEASE_FILE" ]; then
+    value="$(env_file_value "$RELEASE_FILE" "$name")"
+    if [ -n "$value" ]; then
+      printf '%s' "$value"
+      return 0
+    fi
+  fi
+  env_file_value "$ENV_FILE" "$name"
 }
 
 preflight_failed=false
@@ -133,12 +163,6 @@ esac
 if [ -z "$(env_value ACR_IMAGE_ROOT)" ]; then
   preflight_error "ACR_IMAGE_ROOT is not set. Example: ACR_IMAGE_ROOT=registry.cn-hangzhou.aliyuncs.com/your-namespace"
 fi
-for name in ACR_CLICKHOUSE_TAG ACR_MINIO_TAG ACR_REDIS_TAG ACR_POSTGRES_TAG; do
-  if [ -z "$(env_value "$name")" ]; then
-    preflight_error "${name} is not set. Pin the base service image version in ${ENV_FILE}."
-  fi
-done
-
 require_secret() {
   local name="$1" placeholders="$2" hint="$3" value placeholder
   local IFS=','
@@ -157,10 +181,10 @@ require_secret() {
 
 require_secret SALT "mysalt,salt" "Generate one with: openssl rand -hex 32"
 require_secret NEXTAUTH_SECRET "mysecret,secret" "Generate one with: openssl rand -hex 32"
-require_secret POSTGRES_PASSWORD "postgres" "Set a unique password and update DATABASE_URL to match."
+require_secret POSTGRES_PASSWORD "postgres" "Set a unique password; DATABASE_URL is derived from it unless set explicitly."
 require_secret CLICKHOUSE_PASSWORD "clickhouse" "Set a unique password."
 require_secret REDIS_AUTH "myredissecret" "Set a unique password."
-require_secret MINIO_ROOT_PASSWORD "miniosecret" "Set a unique password and update the LANGFUSE_S3_* secret keys."
+require_secret MINIO_ROOT_PASSWORD "miniosecret" "Set a unique password; the bundled S3 credentials are derived from it."
 
 encryption_key="$(env_value ENCRYPTION_KEY)"
 if [ -z "$encryption_key" ]; then
@@ -203,17 +227,20 @@ if [ -z "$email_from" ] || [ -z "$smtp_url" ]; then
 fi
 
 postgres_password="$(env_value POSTGRES_PASSWORD)"
-if [ "$postgres_password" != "postgres" ]; then
-  database_url="$(env_value DATABASE_URL)"
-  if [ -z "$database_url" ]; then
-    preflight_warn "DATABASE_URL is not set, so Compose falls back to postgres:postgres while POSTGRES_PASSWORD is custom. Set DATABASE_URL to match."
-  else
-    case "$database_url" in
-      *"://postgres:postgres@"*)
-        preflight_warn "DATABASE_URL still uses the postgres:postgres credentials; update it to match POSTGRES_PASSWORD."
-        ;;
-    esac
-  fi
+database_url="$(env_value DATABASE_URL)"
+if [ -z "$database_url" ]; then
+  case "$postgres_password" in
+    "") ;;
+    *[!A-Za-z0-9._~-]*)
+      preflight_error "POSTGRES_PASSWORD contains characters that need percent-encoding, so the generated DATABASE_URL would be invalid. Use a hex password (openssl rand -hex 24) or set DATABASE_URL explicitly."
+      ;;
+  esac
+else
+  case "$database_url" in
+    *"://postgres:postgres@"*)
+      preflight_warn "DATABASE_URL still uses the postgres:postgres credentials; remove it to derive the URL from POSTGRES_PASSWORD, or update it."
+      ;;
+  esac
 fi
 
 if [ "$preflight_failed" = true ]; then
@@ -223,28 +250,57 @@ if [ "$preflight_failed" = true ]; then
 fi
 echo "    Preflight OK"
 
-requested_tag="$TAG"
+tag_source="default"
+if [ -n "$TAG" ]; then
+  tag_source="cli"
+elif [ -n "${ACR_LANGFUSE_TAG:-}" ]; then
+  TAG="$ACR_LANGFUSE_TAG"
+  tag_source="shell"
+elif [ -n "$RELEASE_FILE" ]; then
+  TAG="$(env_file_value "$RELEASE_FILE" ACR_LANGFUSE_TAG)"
+  if [ -n "$TAG" ]; then
+    tag_source="release"
+  fi
+fi
 if [ -z "$TAG" ]; then
-  TAG="$(env_value ACR_LANGFUSE_TAG)"
+  TAG="$(env_file_value "$ENV_FILE" ACR_LANGFUSE_TAG)"
+  if [ -n "$TAG" ]; then
+    tag_source="env"
+  fi
 fi
 if [ -z "$TAG" ]; then
   TAG="latest-amd64"
 fi
 export ACR_LANGFUSE_TAG="$TAG"
-if [ -n "$requested_tag" ]; then
-  # An explicit --tag deploys all three application images from one release.
-  export ACR_LANGFUSE_WEB_TAG="$TAG"
-fi
+case "$tag_source" in
+  cli | shell | release)
+    # One release tag drives all three application images.
+    export ACR_LANGFUSE_WEB_TAG="$TAG"
+    ;;
+esac
 
-compose=(docker compose --env-file "$ENV_FILE" -f docker-compose.yml -f docker-compose.acr.yml)
+compose=(docker compose --env-file "$ENV_FILE")
+if [ -n "$RELEASE_FILE" ]; then
+  compose+=(--env-file "$RELEASE_FILE")
+fi
+compose+=(-f docker-compose.yml -f docker-compose.acr.yml)
 
 echo "==> Deploying Langfuse application images with tag: ${TAG}"
 echo "    Env file: ${ENV_FILE}"
+if [ -n "$RELEASE_FILE" ]; then
+  echo "    Release file: ${RELEASE_FILE}"
+elif [ -f release.env ]; then
+  echo "    Note: release.env exists; pass --release-file release.env to deploy that manifest." >&2
+fi
 "${compose[@]}" config --images
 
 if [ "$DO_BACKUP" = true ]; then
   echo "==> Backing up data before deploying..."
-  ./scripts/backup-acr.sh --env-file "$ENV_FILE"
+  backup_args=(--env-file "$ENV_FILE")
+  if [ -n "$RELEASE_FILE" ]; then
+    backup_args+=(--release-file "$RELEASE_FILE")
+  fi
+  ./scripts/backup-acr.sh "${backup_args[@]}"
 fi
 
 # Finish pulling all three application images before Compose replaces any

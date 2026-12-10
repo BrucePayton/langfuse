@@ -20,3 +20,4 @@ packages/native/*.node
 .env.*
 !.env.*.example
 backups
+release.env

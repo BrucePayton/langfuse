@@ -13,7 +13,7 @@
   ```
 
 - 仓库根目录存在 `.env`（参考 `.env.prod.example`），权限设为 `600`：`chmod 600 .env`。
-- `.env` 至少包含 `ACR_IMAGE_ROOT` 和基础服务版本 `ACR_CLICKHOUSE_TAG`、`ACR_MINIO_TAG`、`ACR_REDIS_TAG`、`ACR_POSTGRES_TAG`。
+- `.env` 主要填写 `NEXTAUTH_URL`、密钥和四个基础服务密码；基础镜像标签有默认值，`ACR_IMAGE_ROOT` 与三个应用标签可由构建生成的 `release.env` 提供。
 - `langfuse`、`langfuse-worker`、`ai-gateway` 三个应用镜像使用同一个版本标签发布。
 
 ## 1. 构建并推送
@@ -24,11 +24,14 @@
 ./scripts/build-acr.sh --push
 ```
 
-记录输出末尾的 `ACR_LANGFUSE_TAG`（形如 `4-<short-sha>-amd64`）和三个镜像的 `RepoDigest`。构建出的 Web 镜像已带 `NEXT_PUBLIC_BASE_PATH=/langfuse`。
+记录输出末尾的 `ACR_LANGFUSE_TAG`（形如 `4-<short-sha>-amd64`）和三个镜像的 `RepoDigest`。构建同时写出 `release.env`（ACR 地址、平台、应用标签与 digest），把它复制到部署机仓库根目录。构建出的 Web 镜像已带 `NEXT_PUBLIC_BASE_PATH=/langfuse`。
 
 ## 2. 部署前备份数据
 
 ```bash
+# 使用 release 清单时
+./scripts/backup-acr.sh --release-file release.env
+# 或直接使用 .env 中的 ACR 配置
 ./scripts/backup-acr.sh
 ```
 
@@ -43,22 +46,25 @@
 ## 3. 固定版本部署
 
 ```bash
+./scripts/deploy-acr.sh --release-file release.env
+# 没有 release.env 时
 ./scripts/deploy-acr.sh --tag 4-<short-sha>-amd64
 ```
 
 脚本依次执行：
 
-1. preflight：检查 `.env` 权限、默认密钥与占位密码（`mysalt`、`mysecret`、全零 `ENCRYPTION_KEY`、`postgres`、`clickhouse`、`myredissecret`、`miniosecret`）、`NEXTAUTH_URL` 尾斜杠与必填的 ACR 变量；`EMAIL_FROM_ADDRESS` / `SMTP_CONNECTION_URL` 未配置时只告警。
+1. preflight：检查 `.env` 权限、`ACR_IMAGE_ROOT`、默认密钥与占位密码（`mysalt`、`mysecret`、全零 `ENCRYPTION_KEY`、`postgres`、`clickhouse`、`myredissecret`、`miniosecret`）、`NEXTAUTH_URL` 尾斜杠与 `DATABASE_URL` 拼接条件；`EMAIL_FROM_ADDRESS` / `SMTP_CONNECTION_URL` 未配置时只告警。
 2. 拉取三个应用镜像，全部成功后才更新容器；基础镜像缺失时才拉取。
 3. `docker compose up --wait` 等待容器健康检查。
-4. 同时校验 Web 与 Worker 健康端点。
-5. 打印三个应用容器的镜像与 Image ID，作为回滚凭证。
+4. 打印三个应用容器的镜像与 Image ID，作为回滚凭证。
+5. 同时校验 Web 与 Worker 健康端点。
 
 可选参数：
 
-- `--backup`：部署前自动执行第 2 步。
+- `--release-file <path>`：使用构建生成的发布清单。
+- `--backup`：部署前自动执行第 2 步，并把同一份 `release.env` 传给备份脚本。
 - `--env-file <path>`：使用其他 env 文件。
-- 不传 `--tag` 时，标签按“环境变量 `ACR_LANGFUSE_TAG` → `.env` → `latest-amd64`”解析，不再强制覆盖 `.env` 中固定的版本。
+- 不传 `--tag` 时，标签按“环境变量 `ACR_LANGFUSE_TAG` → `release.env` → `.env` → `latest-amd64`”解析，不再强制覆盖 `.env` 中固定的版本。
 
 ## 4. 验收
 
@@ -77,6 +83,8 @@ curl -fsS 'http://127.0.0.1:3030/api/health'
 
 ```bash
 ./scripts/deploy-acr.sh --tag 4-<previous-sha>-amd64
+# 或使用归档的上一版发布清单
+./scripts/deploy-acr.sh --release-file <previous-release.env>
 ```
 
 ### 5.2 迁移失败或需要恢复数据

@@ -16,12 +16,15 @@ versions — it does NOT back up your database or object-storage volumes.
 Options:
   --out-dir <dir>   Output directory (default: ./backups/langfuse-<timestamp>)
   --env-file <path> Compose env file (default: .env)
+  --release-file <path>
+                    Release manifest written by build-acr.sh (e.g. release.env)
   --pg-only         Only dump Postgres (skip ClickHouse and MinIO volume archives)
   -h, --help        Show this help message
 EOF
 }
 
 ENV_FILE=".env"
+RELEASE_FILE=""
 OUT_DIR=""
 PG_ONLY=false
 
@@ -29,6 +32,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --out-dir) OUT_DIR="$2"; shift 2 ;;
     --env-file) ENV_FILE="$2"; shift 2 ;;
+    --release-file) RELEASE_FILE="$2"; shift 2 ;;
     --pg-only) PG_ONLY=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
@@ -47,7 +51,11 @@ fi
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
-compose=(docker compose --env-file "$ENV_FILE" -f docker-compose.yml -f docker-compose.acr.yml)
+compose=(docker compose --env-file "$ENV_FILE")
+if [ -n "$RELEASE_FILE" ]; then
+  compose+=(--env-file "$RELEASE_FILE")
+fi
+compose+=(-f docker-compose.yml -f docker-compose.acr.yml)
 
 # Resolve compose project name for volume names.
 PROJECT_NAME="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')"
