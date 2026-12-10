@@ -148,7 +148,7 @@ ACR_POSTGRES_TAG=17-20261109-amd64
 ./scripts/deploy-acr.sh
 ```
 
-发布新应用版本时，用 `./scripts/build-acr.sh --push` 构建并推送同一标签的三个镜像，记录输出的标签与 digest，再执行 `./scripts/deploy-acr.sh --tag <标签>` 固定版本部署。部署前可用 `./scripts/backup-acr.sh` 备份 Postgres、ClickHouse 和 MinIO 数据。完整步骤与回滚流程见 [ACR 部署与回滚速查](docs/acr-deploy-runbook.md)。
+发布新应用版本时，用 `./scripts/build-acr.sh --push` 构建并推送同一标签的三个镜像，记录输出的标签与 digest，再执行 `./scripts/deploy-acr.sh --tag <标签>` 固定版本部署。部署前可用 `./scripts/backup-acr.sh` 备份 Postgres、ClickHouse 和 MinIO 数据。完整步骤与回滚流程见 [ACR 部署说明](docs/acr-deploy-guide.md)，最短操作链路见 [部署与回滚速查](docs/acr-deploy-runbook.md)。
 
 启动后访问 `http://langfuse.example.com:3000/langfuse`。SDK 的服务根地址也使用该地址。可以在部署机上运行 `curl -fsS http://127.0.0.1:3000/langfuse/api/public/health` 检查 Web 服务。
 
