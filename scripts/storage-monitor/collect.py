@@ -107,13 +107,22 @@ def sample(project, warn_percent=DEFAULT_WARN_PERCENT, critical_percent=DEFAULT_
             used = (filesystem.f_blocks - filesystem.f_bfree) * block_size
             if not 0 <= used <= capacity or capacity <= 0:
                 raise ValueError(f"invalid filesystem statistics for {key}")
-            grouped[device] = {
+            entry = {
                 "volumes": [],
                 "volumeBytes": {},
                 "capacityBytes": capacity,
                 "usedBytes": used,
                 "projectBytes": 0,
             }
+            inodes_total = int(getattr(filesystem, "f_files", 0) or 0)
+            inodes_free = int(getattr(filesystem, "f_ffree", 0) or 0)
+            if inodes_total > 0:
+                inodes_used = inodes_total - inodes_free
+                if not 0 <= inodes_used <= inodes_total:
+                    raise ValueError(f"invalid filesystem inode statistics for {key}")
+                entry["inodesTotal"] = inodes_total
+                entry["inodesUsed"] = inodes_used
+            grouped[device] = entry
         allocated = int(command("du", "-sx", "-B1", "--", str(mount)).split("\t", 1)[0])
         if allocated < 0:
             raise ValueError(f"invalid allocated size for {key}")
@@ -130,17 +139,22 @@ def sample(project, warn_percent=DEFAULT_WARN_PERCENT, critical_percent=DEFAULT_
 
 
 def _compact_history_entry(snapshot):
+    entries = []
+    for fs in snapshot.get("filesystems") or []:
+        item = {
+            "volumes": list(fs["volumes"]),
+            "capacityBytes": int(fs["capacityBytes"]),
+            "usedBytes": int(fs["usedBytes"]),
+            "projectBytes": int(fs["projectBytes"]),
+        }
+        inodes_total = int(fs.get("inodesTotal") or 0)
+        if inodes_total > 0 and fs.get("inodesUsed") is not None:
+            item["inodesTotal"] = inodes_total
+            item["inodesUsed"] = int(fs["inodesUsed"])
+        entries.append(item)
     return {
         "sampledAt": snapshot["sampledAt"],
-        "filesystems": [
-            {
-                "volumes": list(fs["volumes"]),
-                "capacityBytes": int(fs["capacityBytes"]),
-                "usedBytes": int(fs["usedBytes"]),
-                "projectBytes": int(fs["projectBytes"]),
-            }
-            for fs in snapshot.get("filesystems") or []
-        ],
+        "filesystems": entries,
     }
 
 
@@ -223,16 +237,53 @@ def evaluate_breaches(snapshot):
                         "capacityBytes": capacity,
                     }
                 )
+        inodes_total = int(filesystem.get("inodesTotal") or 0)
+        inodes_used = filesystem.get("inodesUsed")
+        if inodes_total > 0 and inodes_used is not None:
+            inodes_used = int(inodes_used)
+            if inodes_used * 100 >= inodes_total * critical_percent:
+                breaches.append(
+                    {
+                        "severity": "critical",
+                        "thresholdPercent": critical_percent,
+                        "reason": "filesystem_inode_usage",
+                        "volumes": filesystem["volumes"],
+                        "volumeBytes": filesystem.get("volumeBytes") or {},
+                        "bytes": filesystem["usedBytes"],
+                        "capacityBytes": capacity,
+                        "inodesUsed": inodes_used,
+                        "inodesTotal": inodes_total,
+                    }
+                )
+            elif inodes_used * 100 >= inodes_total * warn_percent:
+                breaches.append(
+                    {
+                        "severity": "warn",
+                        "thresholdPercent": warn_percent,
+                        "reason": "filesystem_inode_usage",
+                        "volumes": filesystem["volumes"],
+                        "volumeBytes": filesystem.get("volumeBytes") or {},
+                        "bytes": filesystem["usedBytes"],
+                        "capacityBytes": capacity,
+                        "inodesUsed": inodes_used,
+                        "inodesTotal": inodes_total,
+                    }
+                )
     return breaches
 
 
 def log_alerts(snapshot):
     for breach in evaluate_breaches(snapshot):
         keys = ",".join(breach["volumes"])
+        inode_suffix = ""
+        if "inodesTotal" in breach and "inodesUsed" in breach:
+            inode_suffix = (
+                f" inodesUsed={breach['inodesUsed']} inodesTotal={breach['inodesTotal']}"
+            )
         print(
             f"<4>Langfuse storage alert: {breach['reason']} reached {breach['thresholdPercent']}%; "
             f"severity={breach['severity']} volumes={keys} "
-            f"bytes={breach['bytes']} capacityBytes={breach['capacityBytes']}",
+            f"bytes={breach['bytes']} capacityBytes={breach['capacityBytes']}{inode_suffix}",
             file=sys.stderr,
         )
 
@@ -290,9 +341,15 @@ def _format_alert_message(project, transition, severity, snapshot, breaches):
         cap = fs["capacityBytes"]
         used_pct = (fs["usedBytes"] / cap * 100) if cap else 0.0
         proj_pct = (fs["projectBytes"] / cap * 100) if cap else 0.0
+        inode_part = ""
+        inodes_total = int(fs.get("inodesTotal") or 0)
+        if inodes_total > 0 and fs.get("inodesUsed") is not None:
+            inodes_used = int(fs["inodesUsed"])
+            inode_pct = inodes_used / inodes_total * 100
+            inode_part = f"，Inode: {inodes_used:,} / {inodes_total:,} ({inode_pct:.1f}%)"
         lines.append(
             f"- 磁盘总占用: {_format_bytes(fs['usedBytes'])} / {_format_bytes(cap)} ({used_pct:.1f}%)，"
-            f"Langfuse 数据卷: {_format_bytes(fs['projectBytes'])} ({proj_pct:.1f}%)"
+            f"Langfuse 数据卷: {_format_bytes(fs['projectBytes'])} ({proj_pct:.1f}%){inode_part}"
         )
         vol_bytes = fs.get("volumeBytes") or {}
         if vol_bytes:

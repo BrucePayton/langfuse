@@ -60,11 +60,22 @@ export function buildStorageFindings(params: {
       const topHint = topVolume
         ? `，最大数据卷 ${topVolume.volume}（${formatBytesCompact(topVolume.bytes)}，占盘 ${topVolume.percentOfCapacity.toFixed(1)}%）`
         : "";
+      const inodeTitleHint =
+        fs.inodesUsedPercent !== null
+          ? `，Inode ${fs.inodesUsedPercent.toFixed(1)}%`
+          : "";
+      const inodeDetailHint =
+        fs.inodesUsedPercent !== null &&
+        fs.inodesUsed !== null &&
+        fs.inodesTotal !== null
+          ? `，Inode 已用 ${fs.inodesUsed.toLocaleString()} / ${fs.inodesTotal.toLocaleString()}（${fs.inodesUsedPercent.toFixed(1)}%）`
+          : "";
       const etaHint =
         fs.growth?.estimatedDaysToFull !== null &&
         fs.growth?.estimatedDaysToFull !== undefined
           ? `，按当前增速预计 ${fs.growth.estimatedDaysToFull} 天满盘`
           : "";
+      const isInodeBreach = fs.alertReasons.includes("filesystem_inode_usage");
       findings.push({
         code:
           fs.severity === "critical"
@@ -72,10 +83,11 @@ export function buildStorageFindings(params: {
             : "host_storage_warn",
         severity: fs.severity,
         category: "storage",
-        title: `宿主机存储达到 ${fs.severity === "critical" ? "严重" : "预警"}阈值（总占用 ${fs.usedPercent.toFixed(1)}%，Langfuse 卷 ${fs.projectPercent.toFixed(1)}%）`,
-        detail: `磁盘总容量 ${formatBytesCompact(fs.capacityBytes)}，已用 ${formatBytesCompact(fs.usedBytes)}，Langfuse 卷合计 ${formatBytesCompact(fs.projectBytes)}${topHint}${etaHint}。`,
-        nextStep:
-          "查看存储页签或 getStorageStatus 的 ClickHouse / Postgres 表占用明细，清理历史日志、调整数据保留期（Data Retention）或扩容磁盘。",
+        title: `宿主机存储达到 ${fs.severity === "critical" ? "严重" : "预警"}阈值（总占用 ${fs.usedPercent.toFixed(1)}%，Langfuse 卷 ${fs.projectPercent.toFixed(1)}%${inodeTitleHint}）`,
+        detail: `磁盘总容量 ${formatBytesCompact(fs.capacityBytes)}，已用 ${formatBytesCompact(fs.usedBytes)}，Langfuse 卷合计 ${formatBytesCompact(fs.projectBytes)}${inodeDetailHint}${topHint}${etaHint}。`,
+        nextStep: isInodeBreach
+          ? "核查 MinIO 对象存储（如 events/ 前缀）海量小文件堆积并确认 mc ilm 生命周期过期规则已生效，同时清理宿主机历史日志或扩容文件系统 Inode。"
+          : "查看存储页签或 getStorageStatus 的 ClickHouse / Postgres 表占用明细，清理历史日志、调整数据保留期（Data Retention）或扩容磁盘。",
       });
     }
   }
@@ -92,7 +104,10 @@ export function buildStorageFindings(params: {
           nextStep:
             "检查 system.parts 中占用最大的表（如 observations / events_full / traces）并扩容或开启项目级 Data Retention。",
         });
-      } else if (disk.usedPercent >= 50 && hostStorage.status === "unavailable") {
+      } else if (
+        disk.usedPercent >= 50 &&
+        hostStorage.status === "unavailable"
+      ) {
         findings.push({
           code: "clickhouse_disk_warn",
           severity: "warn",
@@ -147,7 +162,8 @@ export function buildOpsDiagnosis(params: {
       category: "database",
       title: "Postgres 连接探针失败",
       detail: cluster.postgres.error,
-      nextStep: "检查 Postgres 容器健康状态、连接串 DATABASE_URL 与连接数上限。",
+      nextStep:
+        "检查 Postgres 容器健康状态、连接串 DATABASE_URL 与连接数上限。",
     });
   } else {
     if (cluster.postgres.connectionPercent >= 90) {
@@ -211,7 +227,8 @@ export function buildOpsDiagnosis(params: {
         title: `Redis 发生键驱逐（evicted_keys=${cluster.redis.evictedKeys}）`,
         detail:
           "BullMQ 依赖 noeviction 保证队列任务不丢失，键驱逐会导致写入或评测任务静默丢失。",
-        nextStep: "调大 Redis maxmemory 并确保 maxmemory-policy 为 noeviction。",
+        nextStep:
+          "调大 Redis maxmemory 并确保 maxmemory-policy 为 noeviction。",
       });
     } else if (
       cluster.redis.memoryPercent !== null &&
@@ -251,7 +268,8 @@ export function buildOpsDiagnosis(params: {
       category: "pipeline",
       title: `后台数据迁移失败：${failedNames}`,
       detail: "部分后台迁移任务执行失败并已停止。",
-      nextStep: "打开 /background-migrations 或队列迁移页签查看失败原因并重试。",
+      nextStep:
+        "打开 /background-migrations 或队列迁移页签查看失败原因并重试。",
     });
   }
 
@@ -262,7 +280,10 @@ export function buildOpsDiagnosis(params: {
         code: "queues_critical_backlog",
         severity: "critical",
         category: "queues",
-        title: `${criticalQueues.length} 个核心队列严重积压或大量失败（${criticalQueues.map((q) => q.queueName).slice(0, 3).join(", ")}）`,
+        title: `${criticalQueues.length} 个核心队列严重积压或大量失败（${criticalQueues
+          .map((q) => q.queueName)
+          .slice(0, 3)
+          .join(", ")}）`,
         detail: `全集群排队 ${queues.totals.waiting}、运行 ${queues.totals.active}、失败 ${queues.totals.failed}，最老等待 ${queues.totals.maxWaitingAgeSeconds ?? 0}s。`,
         nextStep:
           "调用 inspectQueues 查看失败任务的 failedReason，并确认 langfuse-worker 进程与 ClickHouse/S3 写入正常。",
@@ -279,7 +300,8 @@ export function buildOpsDiagnosis(params: {
         category: "queues",
         title: `BullMQ 存在 ${queues.totals.failed} 个失败任务（${topFailing}）`,
         detail: `涉及 ${queues.totals.queuesWithFailures} 个队列。`,
-        nextStep: "使用 inspectQueues 或在 Inspect 队列页签点选队列查看具体报错。",
+        nextStep:
+          "使用 inspectQueues 或在 Inspect 队列页签点选队列查看具体报错。",
       });
     } else if (
       queues.totals.maxWaitingAgeSeconds !== null &&
@@ -330,7 +352,7 @@ export function buildOpsDiagnosis(params: {
         : `${hostStorage.severity.toUpperCase()} (${hostStorage.filesystems
             .map(
               (fs) =>
-                `总盘 ${fs.usedPercent.toFixed(1)}% / 数据卷 ${fs.projectPercent.toFixed(1)}%`,
+                `总盘 ${fs.usedPercent.toFixed(1)}% / 数据卷 ${fs.projectPercent.toFixed(1)}%${fs.inodesUsedPercent !== null ? ` / Inode ${fs.inodesUsedPercent.toFixed(1)}%` : ""}`,
             )
             .join("; ")})`
     }`,

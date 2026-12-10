@@ -27,6 +27,8 @@ const historyEntrySchema = z.object({
         capacityBytes: z.int().positive(),
         usedBytes: z.int().nonnegative(),
         projectBytes: z.int().nonnegative(),
+        inodesTotal: z.int().positive().optional(),
+        inodesUsed: z.int().nonnegative().optional(),
       }),
     )
     .min(1)
@@ -46,6 +48,8 @@ const snapshotSchema = z.object({
         capacityBytes: z.int().positive(),
         usedBytes: z.int().nonnegative(),
         projectBytes: z.int().nonnegative(),
+        inodesTotal: z.int().positive().optional(),
+        inodesUsed: z.int().nonnegative().optional(),
       }),
     )
     .min(1)
@@ -53,7 +57,10 @@ const snapshotSchema = z.object({
   history: z.array(historyEntrySchema).max(192).optional(),
 });
 
-type StorageAlertReason = "filesystem_usage" | "project_volume_usage";
+type StorageAlertReason =
+  | "filesystem_usage"
+  | "project_volume_usage"
+  | "filesystem_inode_usage";
 type StorageFilesystemSeverity = "ok" | "warn" | "critical";
 type StorageSnapshotStatus = "ok" | "alert" | "stale" | "unavailable";
 type StorageSnapshotSeverity =
@@ -87,6 +94,9 @@ export type StorageFilesystemStatus = {
   projectBytes: number;
   usedPercent: number;
   projectPercent: number;
+  inodesTotal: number | null;
+  inodesUsed: number | null;
+  inodesUsedPercent: number | null;
   severity: StorageFilesystemSeverity;
   alertReasons: StorageAlertReason[];
   growth: StorageGrowthProjection | null;
@@ -171,8 +181,7 @@ function computeGrowth(params: {
     projectGrowthBytesPerHour,
   );
 
-  const criticalLimitBytes =
-    (filesystem.capacityBytes * criticalPercent) / 100;
+  const criticalLimitBytes = (filesystem.capacityBytes * criticalPercent) / 100;
   const currentDominantBytes = Math.max(
     filesystem.usedBytes,
     filesystem.projectBytes,
@@ -218,6 +227,19 @@ export async function readStorageStatus(
     const filesystems: StorageFilesystemStatus[] = snapshot.filesystems.map(
       (filesystem) => {
         const { capacityBytes, usedBytes, projectBytes } = filesystem;
+        const inodesTotal =
+          filesystem.inodesTotal !== undefined &&
+          filesystem.inodesUsed !== undefined &&
+          filesystem.inodesUsed <= filesystem.inodesTotal
+            ? filesystem.inodesTotal
+            : null;
+        const inodesUsed =
+          inodesTotal !== null ? (filesystem.inodesUsed ?? null) : null;
+        const inodesUsedPercent =
+          inodesTotal !== null && inodesUsed !== null
+            ? (inodesUsed / inodesTotal) * 100
+            : null;
+
         const alertReasons: StorageAlertReason[] = [];
         if (usedBytes * 100 >= capacityBytes * warnPercent) {
           alertReasons.push("filesystem_usage");
@@ -225,11 +247,24 @@ export async function readStorageStatus(
         if (projectBytes * 100 >= capacityBytes * warnPercent) {
           alertReasons.push("project_volume_usage");
         }
+        if (
+          inodesTotal !== null &&
+          inodesUsed !== null &&
+          inodesUsed * 100 >= inodesTotal * warnPercent
+        ) {
+          alertReasons.push("filesystem_inode_usage");
+        }
+
+        const isInodeCritical =
+          inodesTotal !== null &&
+          inodesUsed !== null &&
+          inodesUsed * 100 >= inodesTotal * criticalPercent;
 
         let severity: StorageFilesystemSeverity = "ok";
         if (
           usedBytes * 100 >= capacityBytes * criticalPercent ||
-          projectBytes * 100 >= capacityBytes * criticalPercent
+          projectBytes * 100 >= capacityBytes * criticalPercent ||
+          isInodeCritical
         ) {
           severity = "critical";
         } else if (alertReasons.length > 0) {
@@ -276,6 +311,9 @@ export async function readStorageStatus(
           projectBytes,
           usedPercent: (usedBytes / capacityBytes) * 100,
           projectPercent: (projectBytes / capacityBytes) * 100,
+          inodesTotal,
+          inodesUsed,
+          inodesUsedPercent,
           severity,
           alertReasons,
           growth: computeGrowth({

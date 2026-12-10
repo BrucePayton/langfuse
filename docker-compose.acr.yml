@@ -53,6 +53,9 @@ services:
   minio:
     <<: *acr-platform
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:?Set ACR_MINIO_TAG}
+  minio-init:
+    <<: *acr-platform
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:?Set ACR_MINIO_TAG}
   redis:
     <<: *acr-platform
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/redis:${ACR_REDIS_TAG:?Set ACR_REDIS_TAG}
