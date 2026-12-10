@@ -16,3 +16,7 @@ README.md
 ai-gateway/target
 packages/native/target
 packages/native/*.node
+.env
+.env.*
+!.env.*.example
+backups

@@ -2,10 +2,19 @@
 x-acr-platform: &acr-platform
   platform: ${ACR_IMAGE_PLATFORM:-linux/amd64}
 
+# Bounded container logs: Docker's default json-file driver grows without limit
+# and can fill the deployment host's disk.
+x-acr-logging: &acr-logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "50m"
+      max-file: "5"
+
 services:
   langfuse-web:
-    <<: *acr-platform
-    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse:${ACR_LANGFUSE_WEB_TAG:-${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}-langfuse}
+    <<: [*acr-platform, *acr-logging]
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse:${ACR_LANGFUSE_WEB_TAG:-${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}}
     build:
       context: .
       dockerfile: web/Dockerfile
@@ -34,31 +43,50 @@ services:
       retries: 30
       start_period: 60s
   langfuse-worker:
-    <<: *acr-platform
+    <<: [*acr-platform, *acr-logging]
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/langfuse-worker:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
     depends_on:
       langfuse-web:
         condition: service_healthy
     environment:
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse
       NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3030/api/health', { redirect: 'error' })
+          .then(response => process.exit(response.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
   langfuse-ai-gateway:
-    <<: *acr-platform
+    <<: [*acr-platform, *acr-logging]
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/ai-gateway:${ACR_LANGFUSE_TAG:?Set ACR_LANGFUSE_TAG}
+    build:
+      context: ./ai-gateway
+      dockerfile: Dockerfile
     environment:
       LANGFUSE_AI_GATEWAY_WEB_URL: ${LANGFUSE_AI_GATEWAY_SERVICE_KEY:+http://langfuse-web:3000/langfuse}
   clickhouse:
-    <<: *acr-platform
+    <<: [*acr-platform, *acr-logging]
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/clickhouse-server:${ACR_CLICKHOUSE_TAG:?Set ACR_CLICKHOUSE_TAG}
   minio:
-    <<: *acr-platform
+    <<: [*acr-platform, *acr-logging]
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:?Set ACR_MINIO_TAG}
   minio-init:
-    <<: *acr-platform
+    <<: [*acr-platform, *acr-logging]
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:?Set ACR_MINIO_TAG}
   redis:
-    <<: *acr-platform
+    <<: [*acr-platform, *acr-logging]
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/redis:${ACR_REDIS_TAG:?Set ACR_REDIS_TAG}
   postgres:
-    <<: *acr-platform
+    <<: [*acr-platform, *acr-logging]
     image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/postgres:${ACR_POSTGRES_TAG:?Set ACR_POSTGRES_TAG}

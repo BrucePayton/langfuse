@@ -137,3 +137,6 @@ ds-bundle/
 
 # local redis snapshots
 dump.rdb
+
+# database dumps written by scripts/backup-acr.sh
+/backups/
