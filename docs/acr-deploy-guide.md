@@ -54,20 +54,26 @@ cp .env.prod.example .env
 chmod 600 .env
 ```
 
-### 3.1 ACR 镜像变量
+### 3.1 ACR 镜像变量（多数可省略）
+
+构建脚本会写出 `release.env`，包含 `ACR_IMAGE_ROOT`、`ACR_IMAGE_PLATFORM`、`ACR_LANGFUSE_TAG` 和 `ACR_LANGFUSE_WEB_TAG`。复制到部署机后，部署时用 `--release-file release.env` 传入，`.env` 中不必重复这些值。
+
+基础服务标签在 `docker-compose.acr.yml` 中已有默认值，只有 ACR 镜像使用了不同标签时才需要在 `.env` 覆盖：
+
+| 变量 | 默认值 / 来源 |
+| --- | --- |
+| `ACR_IMAGE_ROOT` | 无默认值；由 `release.env` 或 `.env` 提供 |
+| `ACR_IMAGE_PLATFORM` | `linux/amd64` |
+| `ACR_LANGFUSE_TAG` | `--tag` > 环境变量 > `release.env` > `.env` > `latest-amd64` |
+| `ACR_CLICKHOUSE_TAG` | `26.3.62.3-amd64` |
+| `ACR_MINIO_TAG` | `20261109-amd64` |
+| `ACR_REDIS_TAG` | `7-20261109-amd64` |
+| `ACR_POSTGRES_TAG` | `17-20261109-amd64` |
+
+不使用 release 清单时，`.env` 里写一行即可：
 
 ```dotenv
 ACR_IMAGE_ROOT=crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com/your-namespace
-ACR_IMAGE_PLATFORM=linux/amd64
-
-# 应用版本；也可由 deploy-acr.sh --tag 覆盖
-ACR_LANGFUSE_TAG=4-<short-sha>-amd64
-
-# 基础服务版本，按 ACR 中实际推送的标签填写
-ACR_CLICKHOUSE_TAG=26.3.62.3-amd64
-ACR_MINIO_TAG=20261109-amd64
-ACR_REDIS_TAG=7-20261109-amd64
-ACR_POSTGRES_TAG=17-20261109-amd64
 ```
 
 ### 3.2 访问地址与安全参数
@@ -82,13 +88,14 @@ SALT=<openssl rand -hex 32>
 ENCRYPTION_KEY=<openssl rand -hex 32>
 ```
 
-### 3.3 基础服务密码
+### 3.3 基础服务密码（最小集）
+
+只需设置四个独立密码；`DATABASE_URL` 与三个 S3 凭据默认从这些值派生，显式设置时仍以显式值为准：
 
 ```dotenv
 POSTGRES_USER=postgres
 POSTGRES_DB=postgres
 POSTGRES_PASSWORD=<openssl rand -hex 24>
-DATABASE_URL=postgresql://postgres:<POSTGRES_PASSWORD>@postgres:5432/postgres
 
 CLICKHOUSE_PASSWORD=<openssl rand -hex 24>
 REDIS_AUTH=<openssl rand -hex 24>
@@ -97,16 +104,9 @@ MINIO_ROOT_USER=minio
 MINIO_ROOT_PASSWORD=<openssl rand -hex 24>
 ```
 
-- `DATABASE_URL` 必须与 `POSTGRES_PASSWORD` 一致，否则 Web / Worker 会在健康检查阶段失败。
-- 三个 S3 密钥都填 MinIO 密码：
-
-  ```dotenv
-  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY=<MINIO_ROOT_PASSWORD>
-  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY=<MINIO_ROOT_PASSWORD>
-  LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY=<MINIO_ROOT_PASSWORD>
-  ```
-
-- 浏览器需要直接访问 MinIO 上传媒体，地址填宿主机对外地址：
+- `DATABASE_URL` 默认拼为 `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>`。密码含 `@`、`:`、`/`、`#` 等字符时，改用十六进制密码或显式设置经过百分号编码的 `DATABASE_URL`；preflight 会拦截无法自动拼接的密码。
+- `LANGFUSE_S3_*_ACCESS_KEY_ID` / `LANGFUSE_S3_*_SECRET_ACCESS_KEY` 默认取 `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`。使用外部 S3 时显式覆盖。
+- 浏览器需要直接访问 MinIO 上传媒体时，显式设置对外地址：
 
   ```dotenv
   LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT=https://langfuse.example.com:9090
@@ -162,26 +162,30 @@ git status                  # 确认工作树干净
 2. 用当前 commit 生成标签 `4-<9 位 short sha>-amd64`，同时打 `latest-amd64`。
 3. 构建并推送 `langfuse`、`langfuse-worker`、`ai-gateway` 三个 amd64 镜像；Web 构建参数包含 `NEXT_PUBLIC_BASE_PATH=/langfuse`。
 4. 输出 `GIT_COMMIT`、`ACR_LANGFUSE_TAG` 与三个镜像的 digest。
+5. 写出部署清单 `release.env`（默认 `./release.env`；`--release-file <path>` 改路径，`--no-release-file` 关闭），包含 ACR 地址、平台、应用标签和 digest 注释。
 
-保存输出中的标签与 digest，后续部署和回滚都以这个标签为准。不要覆盖或复用已发布的版本标签；每次发布用新 commit 生成新标签。
+把 `release.env` 随发布归档并复制到部署机仓库根目录；它已被 `.gitignore` / `.dockerignore` 排除，不要提交。不要覆盖或复用已发布的版本标签；每次发布用新 commit 生成新标签。
 
-可选参数：`--tag <tag>` 自定义标签、`--no-latest` 不推送 `latest-amd64`、`--platform <platform>` 指定架构。
+可选参数：`--tag <tag>` 自定义标签、`--no-latest` 不推送 `latest-amd64`、`--platform <platform>` 指定架构、`--release-file <path>` / `--no-release-file` 控制部署清单。
 
 ## 5. 首次部署
 
 在部署机仓库根目录执行：
 
 ```bash
+# release.env 由构建机生成并复制到仓库根目录
 # 已有数据时必须先备份；首次部署可跳过
-./scripts/backup-acr.sh
+./scripts/backup-acr.sh --release-file release.env
 
-./scripts/deploy-acr.sh --tag 4-<short-sha>-amd64
+./scripts/deploy-acr.sh --release-file release.env
 ```
+
+没有 `release.env` 时也可以直接指定标签：`./scripts/deploy-acr.sh --tag 4-<short-sha>-amd64`。
 
 `deploy-acr.sh` 会依次：
 
-1. 运行 preflight，检查 `.env` 权限、必填 ACR 变量、默认/占位密钥、`NEXTAUTH_URL` 尾斜杠，并对未配置的邮件参数告警。
-2. 解析版本标签：`--tag` > 环境变量 `ACR_LANGFUSE_TAG` > `.env` > `latest-amd64`。
+1. 运行 preflight，检查 `.env` 权限、`ACR_IMAGE_ROOT`、默认/占位密钥、`NEXTAUTH_URL` 尾斜杠与 `DATABASE_URL` 拼接条件，并对未配置的邮件参数告警。
+2. 解析版本标签：`--tag` > 环境变量 `ACR_LANGFUSE_TAG` > `release.env` > `.env` > `latest-amd64`。
 3. 打印本次将使用的全部镜像。
 4. 先拉取三个应用镜像；全部成功后才更新容器，基础镜像缺失时才拉取。
 5. `docker compose up -d --wait` 等待容器健康。
@@ -212,9 +216,9 @@ curl -fsS 'http://127.0.0.1:3030/api/health'
 
 ## 7. 日常升级
 
-1. 在构建机把 `release` 更新到目标 commit，执行 `./scripts/build-acr.sh --push`，记录新标签。
-2. 在部署机备份数据：`./scripts/backup-acr.sh`（或部署时加 `--backup`）。
-3. 固定版本部署：`./scripts/deploy-acr.sh --tag 4-<new-sha>-amd64`。
+1. 在构建机把 `release` 更新到目标 commit，执行 `./scripts/build-acr.sh --push`，生成新的 `release.env`。
+2. 把 `release.env` 复制到部署机仓库根目录，备份数据：`./scripts/backup-acr.sh --release-file release.env`（或部署时加 `--backup`）。
+3. 固定版本部署：`./scripts/deploy-acr.sh --release-file release.env`。
 4. 按第 6 节验收，并保存新的 Image ID。
 
 升级前确认新版本没有破坏性数据迁移；若有，按第 8.2 节的恢复流程准备回滚。
@@ -227,6 +231,8 @@ curl -fsS 'http://127.0.0.1:3030/api/health'
 
 ```bash
 ./scripts/deploy-acr.sh --tag 4-<previous-sha>-amd64
+# 或使用归档的上一版发布清单
+./scripts/deploy-acr.sh --release-file <previous-release.env>
 ```
 
 ### 8.2 迁移失败或需要恢复数据
@@ -280,9 +286,12 @@ docker run --rm \
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
 | preflight 报 `... still uses the ... placeholder` | `.env` 仍是示例密钥 | 用 `openssl rand -hex 32` 替换对应变量 |
-| preflight 报 `ACR_IMAGE_ROOT is not set` | 未配置 ACR 地址 | 在 `.env` 写入命名空间地址 |
+| preflight 报 `ACR_IMAGE_ROOT is not set` | 未传 `release.env`，`.env` 也没配置 ACR 地址 | 加 `--release-file release.env`，或在 `.env` 写入命名空间地址 |
+| preflight 报 `release manifest ... not found` | `--release-file` 路径不对 | 检查文件是否已复制到部署机 |
+| preflight 报 `POSTGRES_PASSWORD contains characters ...` | 密码无法直接拼进 `DATABASE_URL` | 改用十六进制密码，或显式设置百分号编码的 `DATABASE_URL` |
+| 部署后发现版本不对 | `--tag` / 环境变量 / `release.env` / `.env` 的标签优先级被混用 | 查看脚本打印的 `Deploying ... tag` 与 `config --images`，只用一种来源 |
 | `pull access denied` / `manifest unknown` | 未登录、无拉取权限或标签不存在 | 重新 `docker login`；核对 ACR 中的标签 |
-| Web 一直 `starting` / unhealthy | `DATABASE_URL` 与密码不一致、迁移失败、端口被占用 | `docker compose logs langfuse-web`；核对 `DATABASE_URL`；`lsof -i :3000` |
+| Web 一直 `starting` / unhealthy | 显式 `DATABASE_URL` 与密码不一致、迁移失败、端口被占用 | `docker compose logs langfuse-web`；核对 `DATABASE_URL`；`lsof -i :3000` |
 | Worker unhealthy | Postgres / Redis 连接失败、原生模块加载失败 | `docker compose logs langfuse-worker`；核对 `REDIS_AUTH`、`DATABASE_URL` |
 | 登录后跳转异常或 502 | `NEXTAUTH_URL` 带尾斜杠、包含 `/langfuse`，或反向代理未传 Host / X-Forwarded-* | 修正 `NEXTAUTH_URL`，检查代理配置 |
 | 媒体上传失败 | `LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT` 浏览器不可达 | 改为浏览器可访问的 MinIO 地址与端口 |
@@ -303,6 +312,7 @@ docker compose --env-file .env -f docker-compose.yml -f docker-compose.acr.yml c
 - **项目名一致**：始终在同一个仓库目录、用同一套 compose 文件与 `.env` 部署，保证 Compose 项目名和数据卷不变。
 - **备份保留**：`./backups/` 只在本机保留最近若干份，并定期复制到异地存储；备份含数据库明文，按敏感数据管理。
 - **标签不可变**：生产环境固定使用 `4-<sha>-amd64`，`latest-amd64` 仅作便利别名；不要覆盖已发布标签。
+- **发布清单归档**：`release.env` 不提交 Git，按发布版本归档；回滚时使用对应的清单，保证镜像、平台与标签可复现。
 - **日志轮转**：`docker-compose.acr.yml` 为全部服务启用 json-file `max-size=50m`、`max-file=5`。
 - **权限**：`.env` 保持 `600`；部署用户需在 `docker` 组内，存储监控安装需要 root 或 sudo。
 - **升级窗口**：迁移在 Web 启动时执行，无法自动回退；升级前必须备份，破坏性迁移需安排停机窗口。

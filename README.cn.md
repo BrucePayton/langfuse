@@ -125,30 +125,31 @@ Langfuse 是一个 **开源 AI 工程平台**，专注于 **AI 代理评估与�
 docker login crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com --username '你的 ACR 用户名'
 ```
 
-将以下镜像设置写入项目根目录的 `.env`，并使用 ACR 中实际的域名、命名空间和标签。
+ACR 地址、应用标签与基础镜像版本大多有默认值或由构建清单提供。使用构建生成的 `release.env` 时，`.env` 无需填写镜像变量；不使用清单时，`.env` 只需写 ACR 命名空间，需要覆盖基础镜像标签时再追加对应变量。
 
 ```dotenv
 ACR_IMAGE_ROOT=crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com/your-namespace
-ACR_IMAGE_PLATFORM=linux/amd64
-ACR_CLICKHOUSE_TAG=26.3.62.3-amd64
-ACR_MINIO_TAG=20261109-amd64
-ACR_REDIS_TAG=7-20261109-amd64
-ACR_POSTGRES_TAG=17-20261109-amd64
+
+# 可选：覆盖 docker-compose.acr.yml 中的默认基础镜像标签
+# ACR_CLICKHOUSE_TAG=26.3.62.3-amd64
+# ACR_MINIO_TAG=20261109-amd64
+# ACR_REDIS_TAG=7-20261109-amd64
+# ACR_POSTGRES_TAG=17-20261109-amd64
 ```
 
 新部署还需在 `.env` 中设置以下运行参数。升级已有部署时，沿用原有的 `.env` 和 Compose 项目名，以便容器继续访问原来的数据卷。
 
 - 将 `NEXTAUTH_URL` 设置为用户访问 Langfuse 的协议、域名和端口，例如 `http://langfuse.example.com:3000`，末尾省略路径和斜杠。Compose 会为 Web 登录和 Worker 链接追加各自的路径。跨机器使用媒体上传时，将 `LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT` 设置为浏览器可访问的 MinIO 地址。
 - 分别用 `openssl rand -hex 32` 生成 `NEXTAUTH_SECRET`、`SALT` 和 `ENCRYPTION_KEY`。
-- 为 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_AUTH` 和 `MINIO_ROOT_PASSWORD` 设置独立的随机密码。让 `DATABASE_URL` 使用新的 Postgres 密码，例如 `postgresql://postgres:<密码>@postgres:5432/postgres`。将 `LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY`、`LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY` 和 `LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY` 都设为 MinIO 密码。
+- 为 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_AUTH` 和 `MINIO_ROOT_PASSWORD` 设置独立的随机密码。`DATABASE_URL` 与三个 `LANGFUSE_S3_*_SECRET_ACCESS_KEY` 默认分别由 `POSTGRES_PASSWORD`、`MINIO_ROOT_PASSWORD` 自动派生；使用外部数据库或对象存储时再显式覆盖。
 
-在部署机执行部署脚本。默认按 `.env` 中的 `ACR_LANGFUSE_TAG` 部署 Web、Worker 和 AI Gateway 镜像（未设置时使用 `latest-amd64`），基础服务使用 `.env` 中固定的版本。镜像全部拉取成功后，Compose 才更新容器并等待健康检查；脚本随后校验 Web 和 Worker 的健康端点，并打印三个应用容器的镜像与 Image ID 作为回滚凭证。
+在部署机执行部署脚本。使用构建生成的 `release.env` 时，应用镜像标签、ACR 地址与平台都由清单提供；没有清单时按 `--tag`、环境变量或 `.env` 中的 `ACR_LANGFUSE_TAG` 解析（都没有时使用 `latest-amd64`）。镜像全部拉取成功后，Compose 才更新容器并等待健康检查；脚本随后校验 Web 和 Worker 的健康端点，并打印三个应用容器的镜像与 Image ID 作为回滚凭证。
 
 ```bash
-./scripts/deploy-acr.sh
+./scripts/deploy-acr.sh --release-file release.env
 ```
 
-发布新应用版本时，用 `./scripts/build-acr.sh --push` 构建并推送同一标签的三个镜像，记录输出的标签与 digest，再执行 `./scripts/deploy-acr.sh --tag <标签>` 固定版本部署。部署前可用 `./scripts/backup-acr.sh` 备份 Postgres、ClickHouse 和 MinIO 数据。完整步骤与回滚流程见 [ACR 部署说明](docs/acr-deploy-guide.md)，最短操作链路见 [部署与回滚速查](docs/acr-deploy-runbook.md)。
+发布新应用版本时，用 `./scripts/build-acr.sh --push` 构建并推送同一标签的三个镜像，同时生成 `release.env`；把它复制到部署机后执行 `./scripts/deploy-acr.sh --release-file release.env` 固定版本部署。部署前可用 `./scripts/backup-acr.sh --release-file release.env` 备份 Postgres、ClickHouse 和 MinIO 数据。完整步骤与回滚流程见 [ACR 部署说明](docs/acr-deploy-guide.md)，最短操作链路见 [部署与回滚速查](docs/acr-deploy-runbook.md)。
 
 启动后访问 `http://langfuse.example.com:3000/langfuse`。SDK 的服务根地址也使用该地址。可以在部署机上运行 `curl -fsS http://127.0.0.1:3000/langfuse/api/public/health` 检查 Web 服务。
 

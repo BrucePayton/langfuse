@@ -11,6 +11,20 @@ x-acr-logging: &acr-logging
       max-size: "50m"
       max-file: "5"
 
+# Application settings implied by the bundled Postgres and MinIO services.
+# Explicit values still win, so external databases or object storage can
+# override any entry.
+x-acr-app-env: &acr-app-env
+  DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-postgres}}
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID:-${MINIO_ROOT_USER:-minio}}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY:-${MINIO_ROOT_PASSWORD:-miniosecret}}
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID:-${MINIO_ROOT_USER:-minio}}
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY:-${MINIO_ROOT_PASSWORD:-miniosecret}}
+  LANGFUSE_S3_BATCH_EXPORT_ACCESS_KEY_ID: ${LANGFUSE_S3_BATCH_EXPORT_ACCESS_KEY_ID:-${MINIO_ROOT_USER:-minio}}
+  LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY: ${LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY:-${MINIO_ROOT_PASSWORD:-miniosecret}}
+
+# Base image tags default to the versions mirrored into the ACR namespace.
+# Override the matching ACR_*_TAG in the env file when the mirror uses other tags.
 services:
   langfuse-web:
     <<: [*acr-platform, *acr-logging]
@@ -21,6 +35,7 @@ services:
       args:
         NEXT_PUBLIC_BASE_PATH: &langfuse-base-path /langfuse
     environment:
+      <<: *acr-app-env
       HOSTNAME: 0.0.0.0
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse/api/auth
       NEXTAUTH_URL_INTERNAL: http://langfuse-web:3000/langfuse/api/auth
@@ -52,6 +67,7 @@ services:
       langfuse-web:
         condition: service_healthy
     environment:
+      <<: *acr-app-env
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse
       NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
     healthcheck:
@@ -77,16 +93,16 @@ services:
       LANGFUSE_AI_GATEWAY_WEB_URL: ${LANGFUSE_AI_GATEWAY_SERVICE_KEY:+http://langfuse-web:3000/langfuse}
   clickhouse:
     <<: [*acr-platform, *acr-logging]
-    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/clickhouse-server:${ACR_CLICKHOUSE_TAG:?Set ACR_CLICKHOUSE_TAG}
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/clickhouse-server:${ACR_CLICKHOUSE_TAG:-26.3.62.3-amd64}
   minio:
     <<: [*acr-platform, *acr-logging]
-    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:?Set ACR_MINIO_TAG}
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:-20261109-amd64}
   minio-init:
     <<: [*acr-platform, *acr-logging]
-    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:?Set ACR_MINIO_TAG}
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/minio:${ACR_MINIO_TAG:-20261109-amd64}
   redis:
     <<: [*acr-platform, *acr-logging]
-    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/redis:${ACR_REDIS_TAG:?Set ACR_REDIS_TAG}
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/redis:${ACR_REDIS_TAG:-7-20261109-amd64}
   postgres:
     <<: [*acr-platform, *acr-logging]
-    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/postgres:${ACR_POSTGRES_TAG:?Set ACR_POSTGRES_TAG}
+    image: ${ACR_IMAGE_ROOT:?Set ACR_IMAGE_ROOT}/postgres:${ACR_POSTGRES_TAG:-17-20261109-amd64}
