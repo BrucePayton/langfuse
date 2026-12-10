@@ -142,13 +142,13 @@ ACR_POSTGRES_TAG=17-20261109-amd64
 - 分别用 `openssl rand -hex 32` 生成 `NEXTAUTH_SECRET`、`SALT` 和 `ENCRYPTION_KEY`。
 - 为 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_AUTH` 和 `MINIO_ROOT_PASSWORD` 设置独立的随机密码。让 `DATABASE_URL` 使用新的 Postgres 密码，例如 `postgresql://postgres:<密码>@postgres:5432/postgres`。将 `LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY`、`LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY` 和 `LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY` 都设为 MinIO 密码。
 
-在部署机执行一键部署脚本。脚本每次都从 ACR 拉取 Web、Worker 和 AI Gateway 的 `latest-amd64` 标签，基础服务使用 `.env` 中固定的版本。镜像全部拉取成功后，Compose 才更新容器并等待健康检查。
+在部署机执行部署脚本。默认按 `.env` 中的 `ACR_LANGFUSE_TAG` 部署 Web、Worker 和 AI Gateway 镜像（未设置时使用 `latest-amd64`），基础服务使用 `.env` 中固定的版本。镜像全部拉取成功后，Compose 才更新容器并等待健康检查；脚本随后校验 Web 和 Worker 的健康端点，并打印三个应用容器的镜像与 Image ID 作为回滚凭证。
 
 ```bash
 ./scripts/deploy-acr.sh
 ```
 
-发布新应用版本时，先构建并验证一组兼容的 amd64 Web、Worker 和 AI Gateway 镜像，再手动把三个镜像的 `latest-amd64` 标签更新到对应的 digest。构建 Web 时传入 `NEXT_PUBLIC_BASE_PATH=/langfuse`。请在三个标签都更新完成后执行部署。
+发布新应用版本时，用 `./scripts/build-acr.sh --push` 构建并推送同一标签的三个镜像，记录输出的标签与 digest，再执行 `./scripts/deploy-acr.sh --tag <标签>` 固定版本部署。部署前可用 `./scripts/backup-acr.sh` 备份 Postgres、ClickHouse 和 MinIO 数据。完整步骤与回滚流程见 [ACR 部署与回滚速查](docs/acr-deploy-runbook.md)。
 
 启动后访问 `http://langfuse.example.com:3000/langfuse`。SDK 的服务根地址也使用该地址。可以在部署机上运行 `curl -fsS http://127.0.0.1:3000/langfuse/api/public/health` 检查 Web 服务。
 
