@@ -68,6 +68,10 @@ services:
         condition: service_healthy
     environment:
       <<: *acr-app-env
+      # Docker injects the container hostname as HOSTNAME, and the worker binds
+      # its Express server to that value, so the loopback health check below is
+      # refused. Bind every interface instead, as langfuse-web does.
+      HOSTNAME: 0.0.0.0
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse
       NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
     healthcheck:
