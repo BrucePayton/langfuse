@@ -179,44 +179,26 @@ require_secret() {
   done
 }
 
-# NEXTAUTH_SECRET, SALT and ENCRYPTION_KEY have committed defaults in
-# docker-compose.acr.yml. Unset leaves the committed default in place; an
-# explicit placeholder is rejected so it cannot silently weaken the default.
-reject_placeholder() {
-  local name="$1" placeholders="$2" value placeholder
-  local IFS=','
-  value="$(env_value "$name")"
-  if [ -z "$value" ]; then
-    return 0
-  fi
-  for placeholder in $placeholders; do
-    if [ "$value" = "$placeholder" ]; then
-      preflight_error "${name} is explicitly set to the ${placeholder} placeholder and would override the committed default. Remove it from the env file to use the committed default, or set a real value."
-      return
-    fi
-  done
-}
-
-reject_placeholder SALT "mysalt,salt"
-reject_placeholder NEXTAUTH_SECRET "mysecret,secret"
+require_secret SALT "mysalt,salt" "Generate one with: openssl rand -hex 32"
+require_secret NEXTAUTH_SECRET "mysecret,secret" "Generate one with: openssl rand -hex 32"
 require_secret POSTGRES_PASSWORD "postgres" "Set a unique password; DATABASE_URL is derived from it unless set explicitly."
 require_secret CLICKHOUSE_PASSWORD "clickhouse" "Set a unique password."
 require_secret REDIS_AUTH "myredissecret" "Set a unique password."
 require_secret MINIO_ROOT_PASSWORD "miniosecret" "Set a unique password; the bundled S3 credentials are derived from it."
 
 encryption_key="$(env_value ENCRYPTION_KEY)"
-if [ -n "$encryption_key" ]; then
-  if [ "${encryption_key//0/}" = "" ]; then
-    preflight_error "ENCRYPTION_KEY is explicitly set to the all-zero placeholder and would override the committed default. Remove it from the env file to use the committed default, or set a real key."
-  else
-    case "$encryption_key" in
-      *[!0-9a-fA-F]*)
-        preflight_warn "ENCRYPTION_KEY must be 64 hex characters (generate with: openssl rand -hex 32)."
-        ;;
-    esac
-    if [ "${#encryption_key}" -ne 64 ]; then
-      preflight_warn "ENCRYPTION_KEY is ${#encryption_key} characters long; it must be 64."
-    fi
+if [ -z "$encryption_key" ]; then
+  preflight_error "ENCRYPTION_KEY is not set. Generate one with: openssl rand -hex 32"
+elif [ "${encryption_key//0/}" = "" ]; then
+  preflight_error "ENCRYPTION_KEY is the all-zero placeholder. Generate a real key with: openssl rand -hex 32"
+else
+  case "$encryption_key" in
+    *[!0-9a-fA-F]*)
+      preflight_warn "ENCRYPTION_KEY must be 64 hex characters (generate with: openssl rand -hex 32)."
+      ;;
+  esac
+  if [ "${#encryption_key}" -ne 64 ]; then
+    preflight_warn "ENCRYPTION_KEY is ${#encryption_key} characters long; it must be 64."
   fi
 fi
 

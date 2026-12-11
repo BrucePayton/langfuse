@@ -140,7 +140,7 @@ ACR_IMAGE_ROOT=crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com/your-namespace
 新部署还需在 `.env` 中设置以下运行参数。升级已有部署时，沿用原有的 `.env` 和 Compose 项目名，以便容器继续访问原来的数据卷。
 
 - 将 `NEXTAUTH_URL` 设置为用户访问 Langfuse 的协议、域名和端口，例如 `http://langfuse.example.com:3000`，末尾省略路径和斜杠。Compose 会为 Web 登录和 Worker 链接追加各自的路径。跨机器使用媒体上传时，将 `LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT` 设置为浏览器可访问的 MinIO 地址。
-- `NEXTAUTH_SECRET`、`SALT` 和 `ENCRYPTION_KEY` 已作为固定默认值写入 `docker-compose.acr.yml`，无需在 `.env` 配置；需要独立环境时再显式覆盖并长期保存。
+- 分别用 `openssl rand -hex 32` 生成 `NEXTAUTH_SECRET`、`SALT` 和 `ENCRYPTION_KEY`。
 - 为 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_AUTH` 和 `MINIO_ROOT_PASSWORD` 设置独立的随机密码。`DATABASE_URL` 与三个 `LANGFUSE_S3_*_SECRET_ACCESS_KEY` 默认分别由 `POSTGRES_PASSWORD`、`MINIO_ROOT_PASSWORD` 自动派生；使用外部数据库或对象存储时再显式覆盖。
 
 在部署机执行部署脚本。使用构建生成的 `release.env` 时，应用镜像标签、ACR 地址与平台都由清单提供；没有清单时按 `--tag`、环境变量或 `.env` 中的 `ACR_LANGFUSE_TAG` 解析（都没有时使用 `latest-amd64`）。镜像全部拉取成功后，Compose 才更新容器并等待健康检查；脚本随后校验 Web 和 Worker 的健康端点，并打印三个应用容器的镜像与 Image ID 作为回滚凭证。
