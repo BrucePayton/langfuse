@@ -23,6 +23,14 @@ x-acr-app-env: &acr-app-env
   LANGFUSE_S3_BATCH_EXPORT_ACCESS_KEY_ID: ${LANGFUSE_S3_BATCH_EXPORT_ACCESS_KEY_ID:-${MINIO_ROOT_USER:-minio}}
   LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY: ${LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY:-${MINIO_ROOT_PASSWORD:-miniosecret}}
 
+# Fixed application secrets for this deployment. They are committed so a fresh
+# host needs no extra secret configuration; override the matching environment
+# variable only when a separate environment must use its own values.
+x-acr-fixed-env: &acr-fixed-env
+  NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-6a020ecbfcdb647c3b6cd9f2164ce7fc9500b35f3ccba3209fda72e48aa88449}
+  SALT: ${SALT:-8cc028a6b0762008e8fdda0f08f54e0d83fcbba5fe14df41345e067c71e60d3a}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:-39971e7f01a705d7b83f34b66d513095249b26b2fdd5bbd4aa1a72096dcab387}
+
 # Base image tags default to the versions mirrored into the ACR namespace.
 # Override the matching ACR_*_TAG in the env file when the mirror uses other tags.
 services:
@@ -35,7 +43,7 @@ services:
       args:
         NEXT_PUBLIC_BASE_PATH: &langfuse-base-path /langfuse
     environment:
-      <<: *acr-app-env
+      <<: [*acr-app-env, *acr-fixed-env]
       HOSTNAME: 0.0.0.0
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse/api/auth
       NEXTAUTH_URL_INTERNAL: http://langfuse-web:3000/langfuse/api/auth
@@ -67,7 +75,7 @@ services:
       langfuse-web:
         condition: service_healthy
     environment:
-      <<: *acr-app-env
+      <<: [*acr-app-env, *acr-fixed-env]
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}/langfuse
       NEXT_PUBLIC_BASE_PATH: *langfuse-base-path
     healthcheck:

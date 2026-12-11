@@ -13,7 +13,7 @@
   ```
 
 - 仓库根目录存在 `.env`（参考 `.env.prod.example`），权限设为 `600`：`chmod 600 .env`。
-- `.env` 主要填写 `NEXTAUTH_URL`、密钥和四个基础服务密码；基础镜像标签有默认值，`ACR_IMAGE_ROOT` 与三个应用标签可由构建生成的 `release.env` 提供。
+- `.env` 主要填写 `NEXTAUTH_URL` 和四个基础服务密码（`NEXTAUTH_SECRET` / `SALT` / `ENCRYPTION_KEY` 已固定在 compose 中）；基础镜像标签有默认值，`ACR_IMAGE_ROOT` 与三个应用标签由构建生成的 `release.env` 提供。
 - `langfuse`、`langfuse-worker`、`ai-gateway` 三个应用镜像使用同一个版本标签发布。
 
 ## 1. 构建并推送
