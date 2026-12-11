@@ -42,8 +42,10 @@
 ### 安全要求
 
 - `.env` 只保存在部署机，权限 `600`，不要提交到 Git。
-- 所有密钥用 `openssl rand -hex 32` 生成；十六进制密码可直接放进 `DATABASE_URL`，避免 URL 转义问题。
-- 不使用任何示例值（`mysalt`、`salt`、`mysecret`、`secret`、全零 `ENCRYPTION_KEY`、`postgres`、`clickhouse`、`myredissecret`、`miniosecret`）；`deploy-acr.sh` 会硬拦截这些值。
+- `NEXTAUTH_SECRET`、`SALT`、`ENCRYPTION_KEY` 已作为固定默认值写入 `docker-compose.acr.yml`，新部署无需配置；显式覆盖时必须长期保存，否则会导致会话失效、API Key 失效或已加密凭据无法解密。
+- 基础服务密码用 `openssl rand -hex 24` 生成；十六进制密码可直接放进 `DATABASE_URL`，避免 URL 转义问题。
+- 不使用任何示例密码（`postgres`、`clickhouse`、`myredissecret`、`miniosecret`），也不要显式把上述三项设成 `mysalt` / `salt` / `mysecret` / `secret` / 全零；`deploy-acr.sh` 会硬拦截这些值。
+- 固定默认值随仓库分发，拥有仓库读权限的人即可读取。仓库一旦可能外泄，应在 `.env` 中覆盖这三项并轮换。
 
 ## 3. 配置 `.env`
 
@@ -53,6 +55,8 @@
 cp .env.prod.example .env
 chmod 600 .env
 ```
+
+模板里的 `NEXTAUTH_SECRET`、`SALT`、`ENCRYPTION_KEY` 是示例值。这三项已由 `docker-compose.acr.yml` 提供固定默认值，请删除或注释模板中的对应行，否则 preflight 会以“覆盖固定默认值”为由拦截。
 
 ### 3.1 ACR 镜像变量（多数可省略）
 
@@ -76,17 +80,14 @@ chmod 600 .env
 ACR_IMAGE_ROOT=crpi-xxxx.cn-shanghai.personal.cr.aliyuncs.com/your-namespace
 ```
 
-### 3.2 访问地址与安全参数
+### 3.2 访问地址
 
 ```dotenv
 # 用户访问 Web 的协议 + 域名 + 端口，末尾不要带斜杠，也不要带 /langfuse
 NEXTAUTH_URL=https://langfuse.example.com
-
-# 以下三个分别生成，不要复用
-NEXTAUTH_SECRET=<openssl rand -hex 32>
-SALT=<openssl rand -hex 32>
-ENCRYPTION_KEY=<openssl rand -hex 32>
 ```
+
+`NEXTAUTH_SECRET`、`SALT`、`ENCRYPTION_KEY` 已固定在 `docker-compose.acr.yml`，无需写入 `.env`。需要为独立环境覆盖时再显式设置，并长期保存；preflight 会拒绝示例值。
 
 ### 3.3 基础服务密码（最小集）
 
@@ -313,6 +314,7 @@ docker compose --env-file .env -f docker-compose.yml -f docker-compose.acr.yml c
 - **备份保留**：`./backups/` 只在本机保留最近若干份，并定期复制到异地存储；备份含数据库明文，按敏感数据管理。
 - **标签不可变**：生产环境固定使用 `4-<sha>-amd64`，`latest-amd64` 仅作便利别名；不要覆盖已发布标签。
 - **发布清单归档**：`release.env` 提交到 `release` 分支，随版本可回溯；回滚时 checkout 对应提交的清单，保证镜像、平台与标签可复现。
+- **固定密钥**：`NEXTAUTH_SECRET`、`SALT`、`ENCRYPTION_KEY` 的默认值在 `docker-compose.acr.yml` 中，随仓库分发；仓库访问权限等同密钥访问权限，对外暴露仓库前应在 `.env` 覆盖并轮换。
 - **日志轮转**：`docker-compose.acr.yml` 为全部服务启用 json-file `max-size=50m`、`max-file=5`。
 - **权限**：`.env` 保持 `600`；部署用户需在 `docker` 组内，存储监控安装需要 root 或 sudo。
 - **升级窗口**：迁移在 Web 启动时执行，无法自动回退；升级前必须备份，破坏性迁移需安排停机窗口。
