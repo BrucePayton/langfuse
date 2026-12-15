@@ -392,10 +392,7 @@ export async function probeClusterHealth(): Promise<ClusterHealthSnapshot> {
             latencyMs: Date.now() - t0,
             version: versionRows[0]?.version ?? "unknown",
             hasEventsLast3m: Number(freshnessRows[0]?.has_3m ?? 0) > 0,
-            eventsLast1h: Math.max(
-              0,
-              toSafeNumber(freshnessRows[0]?.count_1h),
-            ),
+            eventsLast1h: Math.max(0, toSafeNumber(freshnessRows[0]?.count_1h)),
             unfinishedMutations: Math.max(
               0,
               toSafeNumber(mutationRows[0]?.unfinished),
@@ -419,10 +416,7 @@ export async function probeClusterHealth(): Promise<ClusterHealthSnapshot> {
           const latencyMs = Date.now() - t0;
           const infoRaw = await redis.info();
           const parsed = parseRedisInfoSection(infoRaw);
-          const usedMemoryBytes = Math.max(
-            0,
-            toSafeNumber(parsed.used_memory),
-          );
+          const usedMemoryBytes = Math.max(0, toSafeNumber(parsed.used_memory));
           const rawMax = toSafeNumber(parsed.maxmemory);
           const maxMemoryBytes = rawMax > 0 ? rawMax : null;
           return {
@@ -514,12 +508,14 @@ export async function probeClusterHealth(): Promise<ClusterHealthSnapshot> {
           });
           const hasFailed = items.some((i) => i.status === "failed");
           const hasActive = items.some((i) => i.status === "active");
+          let migrationStatus: "failed" | "active" | "ok" = "ok";
+          if (hasFailed) {
+            migrationStatus = "failed";
+          } else if (hasActive) {
+            migrationStatus = "active";
+          }
           return {
-            status: hasFailed
-              ? ("failed" as const)
-              : hasActive
-                ? ("active" as const)
-                : ("ok" as const),
+            status: migrationStatus,
             items,
           };
         })(),
@@ -674,6 +670,112 @@ function bullKey(shardName: string, suffix: string): string {
   return `${prefix}:${shardName}:${suffix}`;
 }
 
+const MAX_DELAYED_INSPECT_SAMPLE = 64;
+
+export type DelayedJobMetaSample = {
+  jobId: string;
+  attemptsMade: string | number | null | undefined;
+  repeatJobKey: string | null | undefined;
+};
+
+export function summarizeDelayedJobs(params: {
+  delayedTotal: number;
+  repeatSchedulerCount: number;
+  samples: DelayedJobMetaSample[];
+}): {
+  scheduled: number;
+  retrying: number;
+} {
+  const delayedTotal = Math.max(0, Math.trunc(params.delayedTotal));
+  if (delayedTotal === 0) {
+    return { scheduled: 0, retrying: 0 };
+  }
+
+  let sampledScheduled = 0;
+  let sampledRetrying = 0;
+  for (const sample of params.samples) {
+    const attempts = toSafeNumber(sample.attemptsMade, 0);
+    if (attempts > 0) {
+      sampledRetrying += 1;
+    } else if (
+      (typeof sample.repeatJobKey === "string" &&
+        sample.repeatJobKey.length > 0) ||
+      sample.jobId.startsWith("repeat:")
+    ) {
+      sampledScheduled += 1;
+    }
+  }
+
+  if (delayedTotal <= params.samples.length) {
+    return {
+      scheduled: Math.min(delayedTotal, sampledScheduled),
+      retrying: Math.min(
+        Math.max(0, delayedTotal - sampledScheduled),
+        sampledRetrying,
+      ),
+    };
+  }
+
+  const repeatCap = Math.max(0, Math.trunc(params.repeatSchedulerCount));
+  const scheduled =
+    repeatCap > 0
+      ? Math.min(
+          Math.max(0, delayedTotal - sampledRetrying),
+          Math.max(sampledScheduled, Math.min(repeatCap, delayedTotal)),
+        )
+      : Math.min(delayedTotal, sampledScheduled);
+  const remainingNonScheduled = Math.max(0, delayedTotal - scheduled);
+  const sampledNonScheduled = Math.max(
+    0,
+    params.samples.length - sampledScheduled,
+  );
+  const retryRatio =
+    sampledNonScheduled > 0 ? sampledRetrying / sampledNonScheduled : 0;
+  const retrying = Math.min(
+    remainingNonScheduled,
+    Math.max(sampledRetrying, Math.round(retryRatio * remainingNonScheduled)),
+  );
+
+  return { scheduled, retrying };
+}
+
+export function deriveBullMqQueueStatus(params: {
+  category: BullMqQueueSummary["category"];
+  waiting: number;
+  active: number;
+  delayed: number;
+  scheduled: number;
+  retrying: number;
+  failed: number;
+  oldestWaitingAgeSeconds: number | null;
+}): BullMqQueueSummary["status"] {
+  const nonScheduledDelayed = Math.max(
+    0,
+    params.delayed - params.scheduled - params.retrying,
+  );
+  if (
+    (params.category === "ingestion" &&
+      params.oldestWaitingAgeSeconds !== null &&
+      params.oldestWaitingAgeSeconds >= 600) ||
+    params.failed >= 50
+  ) {
+    return "critical";
+  }
+  if (
+    params.failed > 0 ||
+    params.retrying > 0 ||
+    (params.oldestWaitingAgeSeconds !== null &&
+      params.oldestWaitingAgeSeconds >= 120) ||
+    params.waiting >= 1000
+  ) {
+    return "warn";
+  }
+  if (params.active > 0 || params.waiting > 0 || nonScheduledDelayed > 0) {
+    return "active";
+  }
+  return "ok";
+}
+
 export async function probeBullMqQueues(options?: {
   includeFailures?: boolean;
   maxErrorChars?: number;
@@ -694,6 +796,8 @@ export async function probeBullMqQueues(options?: {
         waiting: 0,
         active: 0,
         delayed: 0,
+        scheduled: 0,
+        retrying: 0,
         failed: 0,
         maxWaitingAgeSeconds: null,
       },
@@ -719,6 +823,69 @@ export async function probeBullMqQueues(options?: {
                   client.zcard(bullKey(shardName, "delayed")),
                   client.zcard(bullKey(shardName, "failed")),
                 ]);
+
+              let scheduled = 0;
+              let retrying = 0;
+              if (delayed > 0) {
+                const [delayedIds, repeatSchedulerCount] = await Promise.all([
+                  client.zrange(
+                    bullKey(shardName, "delayed"),
+                    0,
+                    MAX_DELAYED_INSPECT_SAMPLE - 1,
+                  ),
+                  delayed > MAX_DELAYED_INSPECT_SAMPLE
+                    ? client.zcard(bullKey(shardName, "repeat"))
+                    : Promise.resolve(0),
+                ]);
+
+                // Read ONLY `attemptsMade` and `rjk` metadata fields; NEVER read `data`
+                // or `returnvalue` so customer payloads stay untouched.
+                let samples: DelayedJobMetaSample[] = [];
+                if (delayedIds.length > 0) {
+                  if (typeof client.pipeline === "function") {
+                    const pipeline = client.pipeline();
+                    for (const jobId of delayedIds) {
+                      pipeline.hmget(
+                        bullKey(shardName, jobId),
+                        "attemptsMade",
+                        "rjk",
+                      );
+                    }
+                    const pipelineResults = await pipeline.exec();
+                    samples = delayedIds.map((jobId, idx) => {
+                      const tuple = pipelineResults?.[idx];
+                      const values = Array.isArray(tuple?.[1])
+                        ? (tuple[1] as Array<string | null>)
+                        : [];
+                      return {
+                        jobId,
+                        attemptsMade: values[0] ?? null,
+                        repeatJobKey: values[1] ?? null,
+                      };
+                    });
+                  } else {
+                    samples = await Promise.all(
+                      delayedIds.map(async (jobId) => {
+                        const [attemptsMade, repeatJobKey] = await client.hmget(
+                          bullKey(shardName, jobId),
+                          "attemptsMade",
+                          "rjk",
+                        );
+                        return { jobId, attemptsMade, repeatJobKey };
+                      }),
+                    );
+                  }
+                }
+
+                const breakdown = summarizeDelayedJobs({
+                  delayedTotal: delayed,
+                  repeatSchedulerCount,
+                  samples,
+                });
+                scheduled = breakdown.scheduled;
+                retrying = breakdown.retrying;
+              }
+
               return {
                 shardName,
                 wait,
@@ -727,6 +894,8 @@ export async function probeBullMqQueues(options?: {
                 waiting: wait + paused + prioritized,
                 active,
                 delayed,
+                scheduled,
+                retrying,
                 failed,
               };
             }),
@@ -735,6 +904,8 @@ export async function probeBullMqQueues(options?: {
           const waiting = shardStats.reduce((sum, s) => sum + s.waiting, 0);
           const active = shardStats.reduce((sum, s) => sum + s.active, 0);
           const delayed = shardStats.reduce((sum, s) => sum + s.delayed, 0);
+          const scheduled = shardStats.reduce((sum, s) => sum + s.scheduled, 0);
+          const retrying = shardStats.reduce((sum, s) => sum + s.retrying, 0);
           const failed = shardStats.reduce((sum, s) => sum + s.failed, 0);
 
           let oldestWaitingAgeSeconds: number | null = null;
@@ -820,24 +991,16 @@ export async function probeBullMqQueues(options?: {
             }
           }
 
-          let status: BullMqQueueSummary["status"] = "ok";
-          if (
-            (spec.category === "ingestion" &&
-              oldestWaitingAgeSeconds !== null &&
-              oldestWaitingAgeSeconds >= 600) ||
-            failed >= 50
-          ) {
-            status = "critical";
-          } else if (
-            failed > 0 ||
-            (oldestWaitingAgeSeconds !== null &&
-              oldestWaitingAgeSeconds >= 120) ||
-            waiting >= 1000
-          ) {
-            status = "warn";
-          } else if (active > 0 || waiting > 0 || delayed > 0) {
-            status = "active";
-          }
+          const status = deriveBullMqQueueStatus({
+            category: spec.category,
+            waiting,
+            active,
+            delayed,
+            scheduled,
+            retrying,
+            failed,
+            oldestWaitingAgeSeconds,
+          });
 
           return {
             queueName: spec.queueName,
@@ -846,6 +1009,8 @@ export async function probeBullMqQueues(options?: {
             waiting,
             active,
             delayed,
+            scheduled,
+            retrying,
             failed,
             oldestWaitingAgeSeconds,
             status,
@@ -867,6 +1032,7 @@ export async function probeBullMqQueues(options?: {
       (a, b) =>
         statusWeight[b.status] - statusWeight[a.status] ||
         b.failed - a.failed ||
+        b.retrying - a.retrying ||
         b.waiting - a.waiting ||
         a.queueName.localeCompare(b.queueName),
     );
@@ -885,6 +1051,8 @@ export async function probeBullMqQueues(options?: {
         waiting: queues.reduce((sum, q) => sum + q.waiting, 0),
         active: queues.reduce((sum, q) => sum + q.active, 0),
         delayed: queues.reduce((sum, q) => sum + q.delayed, 0),
+        scheduled: queues.reduce((sum, q) => sum + q.scheduled, 0),
+        retrying: queues.reduce((sum, q) => sum + q.retrying, 0),
         failed: queues.reduce((sum, q) => sum + q.failed, 0),
         maxWaitingAgeSeconds: ages.length > 0 ? Math.max(...ages) : null,
       },
@@ -902,6 +1070,8 @@ export async function probeBullMqQueues(options?: {
         waiting: 0,
         active: 0,
         delayed: 0,
+        scheduled: 0,
+        retrying: 0,
         failed: 0,
         maxWaitingAgeSeconds: null,
       },

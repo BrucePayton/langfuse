@@ -22,7 +22,13 @@ function formatBytesCompact(bytes: number): string {
     value /= 1024;
     unitIdx += 1;
   }
-  return `${value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2)} ${units[unitIdx]}`;
+  let decimals = 2;
+  if (value >= 100) {
+    decimals = 0;
+  } else if (value >= 10) {
+    decimals = 1;
+  }
+  return `${value.toFixed(decimals)} ${units[unitIdx]}`;
 }
 
 export function buildStorageFindings(params: {
@@ -303,6 +309,22 @@ export function buildOpsDiagnosis(params: {
         nextStep:
           "使用 inspectQueues 或在 Inspect 队列页签点选队列查看具体报错。",
       });
+    } else if (queues.totals.retrying > 0) {
+      const topRetrying = queues.queues
+        .filter((q) => q.retrying > 0)
+        .slice(0, 3)
+        .map((q) => `${q.queueName}(${q.retrying})`)
+        .join(", ");
+      findings.push({
+        code: "queues_retrying_jobs",
+        severity: "warn",
+        category: "queues",
+        title: `BullMQ 存在 ${queues.totals.retrying} 个失败退避重试任务（${topRetrying}）`,
+        detail:
+          "任务执行异常后正处于指数退避（backoff）延迟重试阶段，尚未耗尽重试次数进入失败队列（DLQ）。",
+        nextStep:
+          "观察重试队列是否恢复，或检查 langfuse-worker 日志定位瞬时报错原因。",
+      });
     } else if (
       queues.totals.maxWaitingAgeSeconds !== null &&
       queues.totals.maxWaitingAgeSeconds >= 120
@@ -343,7 +365,7 @@ export function buildOpsDiagnosis(params: {
     }`,
     `- Redis & 队列: ${
       cluster.redis.status === "ok"
-        ? `OK (${cluster.redis.latencyMs}ms, 内存=${formatBytesCompact(cluster.redis.usedMemoryBytes)}, 排队=${queues.totals.waiting}, 执行中=${queues.totals.active}, 失败=${queues.totals.failed})`
+        ? `OK (${cluster.redis.latencyMs}ms, 内存=${formatBytesCompact(cluster.redis.usedMemoryBytes)}, 排队=${queues.totals.waiting}, 执行中=${queues.totals.active}, 延迟重试=${queues.totals.retrying}, 定时待触发=${queues.totals.scheduled}, 失败=${queues.totals.failed})`
         : `${cluster.redis.status.toUpperCase()} (${cluster.redis.error ?? "unavailable"})`
     }`,
     `- 宿主机存储: ${

@@ -166,6 +166,8 @@ export type BullMqQueueSummary = {
   waiting: number;
   active: number;
   delayed: number;
+  scheduled: number;
+  retrying: number;
   failed: number;
   oldestWaitingAgeSeconds: number | null;
   status: "ok" | "active" | "warn" | "critical";
@@ -183,6 +185,8 @@ export type QueuesInspectionSnapshot = {
     waiting: number;
     active: number;
     delayed: number;
+    scheduled: number;
+    retrying: number;
     failed: number;
     maxWaitingAgeSeconds: number | null;
   };
