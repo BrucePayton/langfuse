@@ -44,7 +44,7 @@ export async function getOpsOverview(options?: {
         : hostStorage;
 
     const topProblemQueues = queues.queues
-      .filter((q) => q.status !== "ok")
+      .filter((q) => q.status === "critical" || q.status === "warn")
       .slice(0, full ? 50 : 10);
 
     return {
@@ -77,7 +77,16 @@ export async function getOpsStorageStatus(options?: {
       includeDb
         ? probeDatabaseStorage()
         : Promise.resolve({
-            clickhouse: { status: "ok" as const, disks: [], tables: [], mutations: { unfinishedCount: 0, failingCount: 0, oldestAgeSeconds: 0 } },
+            clickhouse: {
+              status: "ok" as const,
+              disks: [],
+              tables: [],
+              mutations: {
+                unfinishedCount: 0,
+                failingCount: 0,
+                oldestAgeSeconds: 0,
+              },
+            },
             postgres: { status: "ok" as const, databaseBytes: 0, tables: [] },
           }),
     ]);
@@ -132,10 +141,14 @@ export async function getOpsQueues(options?: {
           return queue.status === "critical" || queue.status === "warn";
         }
         if (state === "active") {
+          const nonScheduledDelayed = Math.max(
+            0,
+            queue.delayed - queue.scheduled,
+          );
           return (
             queue.active > 0 ||
             queue.waiting > 0 ||
-            queue.delayed > 0 ||
+            nonScheduledDelayed > 0 ||
             queue.failed > 0
           );
         }

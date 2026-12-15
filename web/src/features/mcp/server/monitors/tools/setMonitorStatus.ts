@@ -13,7 +13,9 @@ const SetMonitorStatusInputSchema = z.object({
     .describe("ID of the alert (monitor) to pause or resume."),
   status: z
     .enum(["ACTIVE", "PAUSED"])
-    .describe("Target operational state: ACTIVE to evaluate on schedule, PAUSED to mute."),
+    .describe(
+      "Target operational state: ACTIVE to evaluate on schedule, PAUSED to mute.",
+    ),
 });
 
 export const [setMonitorStatusTool, handleSetMonitorStatus] = defineTool({

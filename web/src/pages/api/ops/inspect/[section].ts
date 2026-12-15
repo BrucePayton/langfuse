@@ -57,7 +57,9 @@ export default async function handler(
       if (!query.success) {
         return res.status(400).json({ detail: "Invalid query parameters" });
       }
-      return res.status(200).json(await getOpsOverview({ full: query.data.full }));
+      return res
+        .status(200)
+        .json(await getOpsOverview({ full: query.data.full }));
     }
 
     if (section === "storage") {
@@ -72,7 +74,9 @@ export default async function handler(
     if (section === "queues") {
       const query = QueuesQuerySchema.safeParse(req.query);
       if (!query.success) {
-        return res.status(400).json({ detail: "Invalid queue query parameters" });
+        return res
+          .status(400)
+          .json({ detail: "Invalid queue query parameters" });
       }
       return res.status(200).json(
         await getOpsQueues({
@@ -92,9 +96,7 @@ export default async function handler(
   } catch (error) {
     if (error instanceof InspectBusyError) {
       res.setHeader("Retry-After", String(error.retryAfterSeconds));
-      return res
-        .status(429)
-        .json({ detail: "Inspect 查询繁忙，请稍后再试。" });
+      return res.status(429).json({ detail: "Inspect 查询繁忙，请稍后再试。" });
     }
     logger.error("Ops inspect endpoint failed", error);
     return res.status(500).json({ detail: "Inspect 内部查询失败。" });

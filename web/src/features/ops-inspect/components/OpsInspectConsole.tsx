@@ -41,7 +41,13 @@ function formatBytes(bytes: number | null | undefined): string {
     val /= 1024;
     idx += 1;
   }
-  return `${val.toFixed(val >= 100 ? 0 : val >= 10 ? 1 : 2)} ${units[idx]}`;
+  let decimals = 2;
+  if (val >= 100) {
+    decimals = 0;
+  } else if (val >= 10) {
+    decimals = 1;
+  }
+  return `${val.toFixed(decimals)} ${units[idx]}`;
 }
 
 function formatDuration(seconds: number | null | undefined): string {
@@ -135,6 +141,30 @@ function statusLabel(kind: string): string {
   return map[kind] ?? kind;
 }
 
+function getOverallIndicatorClass(params: {
+  errorBanner: string | null;
+  paused: boolean;
+  overviewStatus: "ok" | "warn" | "critical" | undefined;
+  storageStatus: "ok" | "warn" | "critical" | undefined;
+}): string {
+  if (params.errorBanner) {
+    return "bg-destructive";
+  }
+  if (params.paused) {
+    return "bg-muted-foreground";
+  }
+  if (
+    params.overviewStatus === "critical" ||
+    params.storageStatus === "critical"
+  ) {
+    return "bg-destructive";
+  }
+  if (params.overviewStatus === "warn" || params.storageStatus === "warn") {
+    return "bg-amber-500";
+  }
+  return "bg-emerald-500";
+}
+
 function renderCapacityBarSvg(params: {
   percent: number;
   warnPercent?: number;
@@ -142,12 +172,12 @@ function renderCapacityBarSvg(params: {
   severity?: "ok" | "warn" | "critical";
 }) {
   const clamped = Math.max(0, Math.min(100, params.percent));
-  const fillClass =
-    params.severity === "critical"
-      ? "fill-destructive"
-      : params.severity === "warn"
-        ? "fill-amber-500"
-        : "fill-blue-600 dark:fill-blue-400";
+  let fillClass = "fill-blue-600 dark:fill-blue-400";
+  if (params.severity === "critical") {
+    fillClass = "fill-destructive";
+  } else if (params.severity === "warn") {
+    fillClass = "fill-amber-500";
+  }
 
   return (
     <svg
@@ -499,11 +529,12 @@ export function OpsInspectConsole() {
         failureCountRef.current += 1;
         const backoffSeconds = Math.min(failureCountRef.current, 3) * 10;
         nextDelayMs = backoffSeconds * 1000;
-        const msg = timedOut
-          ? "读取超时。"
-          : err instanceof Error
-            ? err.message
-            : "无法连接 Inspect 接口。";
+        let msg = "无法连接 Inspect 接口。";
+        if (timedOut) {
+          msg = "读取超时。";
+        } else if (err instanceof Error) {
+          msg = err.message;
+        }
         setErrorBanner(
           `读取失败：${msg} ${paused ? "" : `${backoffSeconds} 秒后自动重试。`}`.trim(),
         );
@@ -521,7 +552,7 @@ export function OpsInspectConsole() {
       }
       if (shouldScheduleNext && !paused) {
         timerRef.current = setTimeout(() => {
-          void fetchSection();
+          fetchSection().catch(() => undefined);
         }, nextDelayMs);
       }
     }
@@ -541,10 +572,10 @@ export function OpsInspectConsole() {
       activeAbortRef.current?.abort();
       return;
     }
-    void fetchSection();
+    fetchSection().catch(() => undefined);
     const onVisibility = () => {
       if (!document.hidden && !paused) {
-        void fetchSection();
+        fetchSection().catch(() => undefined);
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -583,17 +614,12 @@ export function OpsInspectConsole() {
     }
   };
 
-  const overallIndicatorClass = errorBanner
-    ? "bg-destructive"
-    : paused
-      ? "bg-muted-foreground"
-      : overview?.overallStatus === "critical" ||
-          storage?.overallStatus === "critical"
-        ? "bg-destructive"
-        : overview?.overallStatus === "warn" ||
-            storage?.overallStatus === "warn"
-          ? "bg-amber-500"
-          : "bg-emerald-500";
+  const overallIndicatorClass = getOverallIndicatorClass({
+    errorBanner,
+    paused,
+    overviewStatus: overview?.overallStatus,
+    storageStatus: storage?.overallStatus,
+  });
 
   const renderFindingsList = (findings: OpsFinding[]) => {
     if (findings.length === 0) {
@@ -606,36 +632,40 @@ export function OpsInspectConsole() {
 
     return (
       <div className="mb-4 space-y-2">
-        {findings.map((finding) => (
-          <div
-            key={`${finding.code}-${finding.title}`}
-            className={`rounded-lg border px-4 py-3 text-sm ${
-              finding.severity === "critical"
-                ? "border-destructive/40 bg-destructive/10"
-                : finding.severity === "warn"
-                  ? "border-amber-500/40 bg-amber-500/10"
-                  : "border-border bg-muted/50"
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${statusBadgeClass(finding.severity)}`}
-              >
-                {statusLabel(finding.severity)}
-              </span>
-              <span className="text-foreground font-bold">{finding.title}</span>
-              <span className="text-muted-foreground text-xs">
-                [{finding.category}]
-              </span>
+        {findings.map((finding) => {
+          let findingToneClass = "border-border bg-muted/50";
+          if (finding.severity === "critical") {
+            findingToneClass = "border-destructive/40 bg-destructive/10";
+          } else if (finding.severity === "warn") {
+            findingToneClass = "border-amber-500/40 bg-amber-500/10";
+          }
+          return (
+            <div
+              key={`${finding.code}-${finding.title}`}
+              className={`rounded-lg border px-4 py-3 text-sm ${findingToneClass}`}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${statusBadgeClass(finding.severity)}`}
+                >
+                  {statusLabel(finding.severity)}
+                </span>
+                <span className="text-foreground font-bold">
+                  {finding.title}
+                </span>
+                <span className="text-muted-foreground text-xs">
+                  [{finding.category}]
+                </span>
+              </div>
+              <div className="text-foreground/90 mt-1 text-xs">
+                {finding.detail}
+              </div>
+              <div className="text-muted-foreground mt-1 text-xs">
+                下一步：{finding.nextStep}
+              </div>
             </div>
-            <div className="text-foreground/90 mt-1 text-xs">
-              {finding.detail}
-            </div>
-            <div className="text-muted-foreground mt-1 text-xs">
-              下一步：{finding.nextStep}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   };
@@ -670,7 +700,9 @@ export function OpsInspectConsole() {
           <button
             type="button"
             disabled={paused || isFetching}
-            onClick={() => void fetchSection()}
+            onClick={() => {
+              fetchSection().catch(() => undefined);
+            }}
             className="border-border bg-background text-foreground hover:bg-muted rounded-md border px-2.5 py-1 text-xs disabled:opacity-50"
           >
             {isFetching ? "读取中…" : "刷新"}
@@ -760,8 +792,8 @@ export function OpsInspectConsole() {
 
       <main className="mx-auto max-w-7xl px-4 pb-12">
         <div className="border-border bg-card rounded-tr-lg rounded-b-lg border p-4">
-          {tab === "overview" ? (
-            !overview ? (
+          {tab === "overview" &&
+            (!overview ? (
               <div className="text-muted-foreground py-12 text-center">
                 正在读取系统诊断快照…
               </div>
@@ -849,12 +881,18 @@ export function OpsInspectConsole() {
                       </span>
                     </div>
                     <div className="mt-1 text-xl font-bold tabular-nums">
-                      {overview.hostStorage.status !== "unavailable"
-                        ? `盘 ${overview.hostStorage.filesystems[0]?.usedPercent.toFixed(1) ?? 0}% · 卷 ${overview.hostStorage.filesystems[0]?.projectPercent.toFixed(1) ?? 0}%`
-                        : overview.databaseStorage.clickhouse.status === "ok" &&
-                            overview.databaseStorage.clickhouse.disks[0]
-                          ? `CH 盘 ${overview.databaseStorage.clickhouse.disks[0].usedPercent.toFixed(1)}%`
-                          : "—"}
+                      {(() => {
+                        if (overview.hostStorage.status !== "unavailable") {
+                          return `盘 ${overview.hostStorage.filesystems[0]?.usedPercent.toFixed(1) ?? 0}% · 卷 ${overview.hostStorage.filesystems[0]?.projectPercent.toFixed(1) ?? 0}%`;
+                        }
+                        if (
+                          overview.databaseStorage.clickhouse.status === "ok" &&
+                          overview.databaseStorage.clickhouse.disks[0]
+                        ) {
+                          return `CH 盘 ${overview.databaseStorage.clickhouse.disks[0].usedPercent.toFixed(1)}%`;
+                        }
+                        return "—";
+                      })()}
                     </div>
                     <div className="text-muted-foreground mt-1 text-xs">
                       {overview.hostStorage.status !== "unavailable"
@@ -868,12 +906,21 @@ export function OpsInspectConsole() {
                       <span>BullMQ 异步队列</span>
                       <span
                         className={`rounded-full border px-2 py-0.5 ${statusBadgeClass(
-                          overview.queuesSummary.failed > 0 ? "warn" : "ok",
+                          overview.queuesSummary.failed > 0 ||
+                            overview.queuesSummary.retrying > 0
+                            ? "warn"
+                            : "ok",
                         )}`}
                       >
-                        {overview.queuesSummary.failed > 0
-                          ? `${overview.queuesSummary.failed} 失败`
-                          : "无失败"}
+                        {(() => {
+                          if (overview.queuesSummary.failed > 0) {
+                            return `${overview.queuesSummary.failed} 失败`;
+                          }
+                          if (overview.queuesSummary.retrying > 0) {
+                            return `${overview.queuesSummary.retrying} 重试中`;
+                          }
+                          return "无失败";
+                        })()}
                       </span>
                     </div>
                     <div className="mt-1 text-xl font-bold tabular-nums">
@@ -881,7 +928,8 @@ export function OpsInspectConsole() {
                       {overview.queuesSummary.waiting} 排队
                     </div>
                     <div className="text-muted-foreground mt-1 text-xs">
-                      延迟重试 {overview.queuesSummary.delayed} · 最老等待{" "}
+                      延迟重试 {overview.queuesSummary.retrying} · 定时待触发{" "}
+                      {overview.queuesSummary.scheduled} · 最老等待{" "}
                       {formatDuration(
                         overview.queuesSummary.maxWaitingAgeSeconds,
                       )}
@@ -908,12 +956,18 @@ export function OpsInspectConsole() {
                       </span>
                     </div>
                     <div className="mt-1 text-xl font-bold tabular-nums">
-                      {overview.cluster.eventPropagation.enabled
-                        ? overview.cluster.eventPropagation
+                      {(() => {
+                        if (!overview.cluster.eventPropagation.enabled) {
+                          return "Legacy 模式";
+                        }
+                        if (
+                          overview.cluster.eventPropagation
                             .secondsSinceLastRun !== null
-                          ? `${formatDuration(overview.cluster.eventPropagation.secondsSinceLastRun)} 前运行`
-                          : "等待首次调度"
-                        : "Legacy 模式"}
+                        ) {
+                          return `${formatDuration(overview.cluster.eventPropagation.secondsSinceLastRun)} 前运行`;
+                        }
+                        return "等待首次调度";
+                      })()}
                     </div>
                     <div className="text-muted-foreground mt-1 text-xs">
                       Web 运行 {formatDuration(overview.cluster.uptimeSeconds)}{" "}
@@ -997,11 +1051,10 @@ export function OpsInspectConsole() {
                   </table>
                 </div>
               </div>
-            )
-          ) : null}
+            ))}
 
-          {tab === "storage" ? (
-            !storage ? (
+          {tab === "storage" &&
+            (!storage ? (
               <div className="text-muted-foreground py-12 text-center">
                 正在读取存储与数据库容量明细…
               </div>
@@ -1267,28 +1320,38 @@ export function OpsInspectConsole() {
                           </tr>
                         </thead>
                         <tbody>
-                          {storage.databaseStorage.clickhouse.status ===
-                          "error" ? (
-                            <tr>
-                              <td
-                                colSpan={5}
-                                className="text-destructive px-3 py-6 text-center"
-                              >
-                                {storage.databaseStorage.clickhouse.error}
-                              </td>
-                            </tr>
-                          ) : storage.databaseStorage.clickhouse.tables
-                              .length === 0 ? (
-                            <tr>
-                              <td
-                                colSpan={5}
-                                className="text-muted-foreground px-3 py-6 text-center"
-                              >
-                                暂无 ClickHouse 活跃分区数据
-                              </td>
-                            </tr>
-                          ) : (
-                            storage.databaseStorage.clickhouse.tables.map(
+                          {(() => {
+                            if (
+                              storage.databaseStorage.clickhouse.status ===
+                              "error"
+                            ) {
+                              return (
+                                <tr>
+                                  <td
+                                    colSpan={5}
+                                    className="text-destructive px-3 py-6 text-center"
+                                  >
+                                    {storage.databaseStorage.clickhouse.error}
+                                  </td>
+                                </tr>
+                              );
+                            }
+                            if (
+                              storage.databaseStorage.clickhouse.tables
+                                .length === 0
+                            ) {
+                              return (
+                                <tr>
+                                  <td
+                                    colSpan={5}
+                                    className="text-muted-foreground px-3 py-6 text-center"
+                                  >
+                                    暂无 ClickHouse 活跃分区数据
+                                  </td>
+                                </tr>
+                              );
+                            }
+                            return storage.databaseStorage.clickhouse.tables.map(
                               (tbl) => (
                                 <tr
                                   key={tbl.table}
@@ -1314,8 +1377,8 @@ export function OpsInspectConsole() {
                                   </td>
                                 </tr>
                               ),
-                            )
-                          )}
+                            );
+                          })()}
                         </tbody>
                       </table>
                     </div>
@@ -1355,28 +1418,38 @@ export function OpsInspectConsole() {
                           </tr>
                         </thead>
                         <tbody>
-                          {storage.databaseStorage.postgres.status ===
-                          "error" ? (
-                            <tr>
-                              <td
-                                colSpan={5}
-                                className="text-destructive px-3 py-6 text-center"
-                              >
-                                {storage.databaseStorage.postgres.error}
-                              </td>
-                            </tr>
-                          ) : storage.databaseStorage.postgres.tables.length ===
-                            0 ? (
-                            <tr>
-                              <td
-                                colSpan={5}
-                                className="text-muted-foreground px-3 py-6 text-center"
-                              >
-                                暂无 Postgres 用户表数据
-                              </td>
-                            </tr>
-                          ) : (
-                            storage.databaseStorage.postgres.tables.map(
+                          {(() => {
+                            if (
+                              storage.databaseStorage.postgres.status ===
+                              "error"
+                            ) {
+                              return (
+                                <tr>
+                                  <td
+                                    colSpan={5}
+                                    className="text-destructive px-3 py-6 text-center"
+                                  >
+                                    {storage.databaseStorage.postgres.error}
+                                  </td>
+                                </tr>
+                              );
+                            }
+                            if (
+                              storage.databaseStorage.postgres.tables.length ===
+                              0
+                            ) {
+                              return (
+                                <tr>
+                                  <td
+                                    colSpan={5}
+                                    className="text-muted-foreground px-3 py-6 text-center"
+                                  >
+                                    暂无 Postgres 用户表数据
+                                  </td>
+                                </tr>
+                              );
+                            }
+                            return storage.databaseStorage.postgres.tables.map(
                               (tbl) => (
                                 <tr
                                   key={tbl.table}
@@ -1399,25 +1472,24 @@ export function OpsInspectConsole() {
                                   </td>
                                 </tr>
                               ),
-                            )
-                          )}
+                            );
+                          })()}
                         </tbody>
                       </table>
                     </div>
                   </div>
                 </div>
               </div>
-            )
-          ) : null}
+            ))}
 
-          {tab === "queues" ? (
-            !queues ? (
+          {tab === "queues" &&
+            (!queues ? (
               <div className="text-muted-foreground py-12 text-center">
                 正在读取 BullMQ 异步队列快照…
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                   <div className="bg-muted/50 rounded-lg p-3">
                     <div className="text-muted-foreground text-xs">执行中</div>
                     <div className="mt-1 text-xl font-bold text-blue-600 tabular-nums dark:text-blue-400">
@@ -1434,10 +1506,41 @@ export function OpsInspectConsole() {
                   </div>
                   <div className="bg-muted/50 rounded-lg p-3">
                     <div className="text-muted-foreground text-xs">
-                      延迟 / 重试等待
+                      定时待触发 (Cron)
                     </div>
                     <div className="mt-1 text-xl font-bold tabular-nums">
-                      {queues.totals.delayed}
+                      {queues.totals.scheduled}
+                    </div>
+                    {Math.max(
+                      0,
+                      queues.totals.delayed -
+                        queues.totals.scheduled -
+                        queues.totals.retrying,
+                    ) > 0 ? (
+                      <div className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
+                        +
+                        {Math.max(
+                          0,
+                          queues.totals.delayed -
+                            queues.totals.scheduled -
+                            queues.totals.retrying,
+                        )}{" "}
+                        防抖延迟
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="text-muted-foreground text-xs">
+                      延迟重试
+                    </div>
+                    <div
+                      className={`mt-1 text-xl font-bold tabular-nums ${
+                        queues.totals.retrying > 0
+                          ? "text-amber-600 dark:text-amber-400"
+                          : ""
+                      }`}
+                    >
+                      {queues.totals.retrying}
                     </div>
                   </div>
                   <div className="bg-muted/50 rounded-lg p-3">
@@ -1508,7 +1611,16 @@ export function OpsInspectConsole() {
                         <th className="px-3 py-2 text-right font-medium">
                           排队
                         </th>
-                        <th className="px-3 py-2 text-right font-medium">
+                        <th
+                          className="px-3 py-2 text-right font-medium"
+                          title="BullMQ Cron 周期调度器预置的下一次待触发占位任务数（及首次防抖延迟任务数）"
+                        >
+                          定时待触发
+                        </th>
+                        <th
+                          className="px-3 py-2 text-right font-medium"
+                          title="任务执行失败后处于 backoff 退避等待重试中的任务数（attemptsMade > 0）"
+                        >
                           延迟重试
                         </th>
                         <th className="px-3 py-2 text-right font-medium">
@@ -1523,60 +1635,85 @@ export function OpsInspectConsole() {
                       {queues.queues.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={9}
+                            colSpan={10}
                             className="text-muted-foreground px-3 py-6 text-center"
                           >
                             当前筛选条件下无匹配队列
                           </td>
                         </tr>
                       ) : (
-                        queues.queues.map((q) => (
-                          <tr
-                            key={q.queueName}
-                            onClick={() => setSelectedQueueName(q.queueName)}
-                            className={`border-border hover:bg-muted/40 cursor-pointer border-b last:border-b-0 ${
-                              selectedQueueName === q.queueName
-                                ? "bg-muted/50"
-                                : ""
-                            }`}
-                          >
-                            <td className="px-3 py-2 font-mono font-medium">
-                              {q.queueName}
-                            </td>
-                            <td className="text-muted-foreground px-3 py-2">
-                              {q.category}
-                            </td>
-                            <td className="text-muted-foreground px-3 py-2 text-right tabular-nums">
-                              {q.shards}
-                            </td>
-                            <td className="px-3 py-2">
-                              <span
-                                className={`inline-block rounded-full border px-2 py-0.5 text-xs ${statusBadgeClass(q.status)}`}
-                              >
-                                {statusLabel(q.status)}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2 text-right tabular-nums">
-                              {q.active}
-                            </td>
-                            <td className="px-3 py-2 text-right tabular-nums">
-                              {q.waiting}
-                            </td>
-                            <td className="px-3 py-2 text-right tabular-nums">
-                              {q.delayed}
-                            </td>
-                            <td
-                              className={`px-3 py-2 text-right tabular-nums ${
-                                q.failed > 0 ? "text-destructive font-bold" : ""
+                        queues.queues.map((q) => {
+                          const initialDelayed = Math.max(
+                            0,
+                            q.delayed - q.scheduled - q.retrying,
+                          );
+                          return (
+                            <tr
+                              key={q.queueName}
+                              onClick={() => setSelectedQueueName(q.queueName)}
+                              className={`border-border hover:bg-muted/40 cursor-pointer border-b last:border-b-0 ${
+                                selectedQueueName === q.queueName
+                                  ? "bg-muted/50"
+                                  : ""
                               }`}
                             >
-                              {q.failed}
-                            </td>
-                            <td className="px-3 py-2 text-right tabular-nums">
-                              {formatDuration(q.oldestWaitingAgeSeconds)}
-                            </td>
-                          </tr>
-                        ))
+                              <td className="px-3 py-2 font-mono font-medium">
+                                {q.queueName}
+                              </td>
+                              <td className="text-muted-foreground px-3 py-2">
+                                {q.category}
+                              </td>
+                              <td className="text-muted-foreground px-3 py-2 text-right tabular-nums">
+                                {q.shards}
+                              </td>
+                              <td className="px-3 py-2">
+                                <span
+                                  className={`inline-block rounded-full border px-2 py-0.5 text-xs ${statusBadgeClass(q.status)}`}
+                                >
+                                  {statusLabel(q.status)}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2 text-right tabular-nums">
+                                {q.active}
+                              </td>
+                              <td className="px-3 py-2 text-right tabular-nums">
+                                {q.waiting}
+                              </td>
+                              <td
+                                className={`px-3 py-2 text-right tabular-nums ${
+                                  initialDelayed > 0
+                                    ? ""
+                                    : "text-muted-foreground"
+                                }`}
+                              >
+                                {initialDelayed > 0
+                                  ? `${q.scheduled} (+${initialDelayed} 延迟)`
+                                  : q.scheduled}
+                              </td>
+                              <td
+                                className={`px-3 py-2 text-right tabular-nums ${
+                                  q.retrying > 0
+                                    ? "font-bold text-amber-600 dark:text-amber-400"
+                                    : ""
+                                }`}
+                              >
+                                {q.retrying}
+                              </td>
+                              <td
+                                className={`px-3 py-2 text-right tabular-nums ${
+                                  q.failed > 0
+                                    ? "text-destructive font-bold"
+                                    : ""
+                                }`}
+                              >
+                                {q.failed}
+                              </td>
+                              <td className="px-3 py-2 text-right tabular-nums">
+                                {formatDuration(q.oldestWaitingAgeSeconds)}
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -1608,11 +1745,10 @@ export function OpsInspectConsole() {
                   </div>
                 ) : null}
               </div>
-            )
-          ) : null}
+            ))}
 
-          {tab === "alerts" ? (
-            !alerts ? (
+          {tab === "alerts" &&
+            (!alerts ? (
               <div className="text-muted-foreground py-12 text-center">
                 正在读取项目告警配置…
               </div>
@@ -1702,8 +1838,7 @@ export function OpsInspectConsole() {
                   </table>
                 </div>
               </div>
-            )
-          ) : null}
+            ))}
         </div>
       </main>
     </div>

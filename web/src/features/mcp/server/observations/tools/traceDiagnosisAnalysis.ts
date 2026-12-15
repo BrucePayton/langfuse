@@ -160,8 +160,7 @@ export function analyzeTraceObservations<
       );
       const sumLatencyMs = Math.round(
         items.reduce(
-          (sum, item) =>
-            sum + (item.latency != null ? item.latency * 1000 : 0),
+          (sum, item) => sum + (item.latency != null ? item.latency * 1000 : 0),
           0,
         ),
       );

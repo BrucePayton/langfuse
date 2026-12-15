@@ -92,14 +92,16 @@ const inspectQueuesSchema = z.object({
     .optional()
     .default("problem")
     .describe(
-      "Filter queues: 'problem' (warn/critical queues with failed jobs or slow backlog), 'active' (any non-empty queue), or 'all'.",
+      "Filter queues: 'problem' (warn/critical queues with failed jobs, backoff retries, or slow backlog), 'active' (any queue with in-flight/waiting/retrying/initial-delayed/failed jobs, excluding idle cron schedulers), or 'all'.",
     ),
   search: z
     .string()
     .max(120)
     .optional()
     .default("")
-    .describe("Filter by queue name or category (ingestion, evaluation, integrations, maintenance)."),
+    .describe(
+      "Filter by queue name or category (ingestion, evaluation, integrations, maintenance).",
+    ),
   limit: z
     .number()
     .int()
@@ -112,13 +114,15 @@ const inspectQueuesSchema = z.object({
     .boolean()
     .optional()
     .default(false)
-    .describe("Return longer failedReason strings (up to 2000 chars instead of 400 chars)."),
+    .describe(
+      "Return longer failedReason strings (up to 2000 chars instead of 400 chars).",
+    ),
 });
 
 const [inspectQueuesTool, handleInspectQueues] = defineTool({
   name: "inspectQueues",
   description:
-    "Inspect BullMQ background queues in Redis (read-only, no job payload reads). Reports active, waiting, delayed, and failed counts across sharded queues, oldest waiting job age, and sanitized failedReason summaries for recent DLQ failures.",
+    "Inspect BullMQ background queues in Redis (read-only, no job payload reads). Separates total `delayed` jobs into `scheduled` (healthy next-tick cron scheduler placeholders) vs `retrying` (failed jobs waiting in backoff with attemptsMade > 0), alongside active, waiting, and failed counts, oldest waiting job age, and sanitized failedReason summaries for recent DLQ failures.",
   action: __dangerouslySkipAuthz,
   baseSchema: inspectQueuesSchema,
   inputSchema: inspectQueuesSchema,

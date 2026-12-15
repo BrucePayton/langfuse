@@ -8,9 +8,14 @@ import { storageFeature } from "@/src/features/mcp/server/storage";
 import { analyzeTraceObservations } from "@/src/features/mcp/server/observations/tools/traceDiagnosisAnalysis";
 import { authorizeOpsInspectRequest } from "@/src/features/ops-inspect/server/auth";
 import { buildOpsDiagnosis } from "@/src/features/ops-inspect/server/diagnosis";
+import {
+  deriveBullMqQueueStatus,
+  summarizeDelayedJobs,
+} from "@/src/features/ops-inspect/server/probes";
 import { mockServerContext } from "../mcp-helpers";
 
 vi.hoisted(() => {
+  delete process.env.NEXT_PUBLIC_LANGFUSE_CLOUD_REGION;
   process.env.LANGFUSE_STORAGE_MONITOR_PROJECT_ID = "operations-project";
   process.env.LANGFUSE_INSPECT_TOKEN = "secret-inspect-token-12345";
 });
@@ -273,6 +278,8 @@ describe("MCP storage status and ops inspect diagnostics", () => {
           waiting: 0,
           active: 0,
           delayed: 0,
+          scheduled: 0,
+          retrying: 0,
           failed: 0,
           maxWaitingAgeSeconds: null,
         },
@@ -395,6 +402,8 @@ describe("MCP storage status and ops inspect diagnostics", () => {
           waiting: 0,
           active: 1,
           delayed: 0,
+          scheduled: 0,
+          retrying: 0,
           failed: 4,
           maxWaitingAgeSeconds: null,
         },
@@ -406,6 +415,8 @@ describe("MCP storage status and ops inspect diagnostics", () => {
             waiting: 0,
             active: 1,
             delayed: 0,
+            scheduled: 0,
+            retrying: 0,
             failed: 4,
             oldestWaitingAgeSeconds: null,
             status: "warn",
@@ -530,5 +541,202 @@ describe("MCP storage status and ops inspect diagnostics", () => {
       mode: "token",
       operatorProjectId: "operations-project",
     });
+  });
+
+  it("distinguishes healthy cron scheduler delayed jobs from backoff retries and initial debounce delays", () => {
+    const idleCron = summarizeDelayedJobs({
+      delayedTotal: 1,
+      repeatSchedulerCount: 1,
+      samples: [
+        {
+          jobId: "repeat:event-propagation-job:1797303600000",
+          attemptsMade: null,
+          repeatJobKey: "event-propagation-job",
+        },
+      ],
+    });
+    expect(idleCron).toEqual({ scheduled: 1, retrying: 0 });
+    expect(
+      deriveBullMqQueueStatus({
+        category: "ingestion",
+        waiting: 0,
+        active: 0,
+        delayed: 1,
+        scheduled: idleCron.scheduled,
+        retrying: idleCron.retrying,
+        failed: 0,
+        oldestWaitingAgeSeconds: null,
+      }),
+    ).toBe("ok");
+
+    const cronWithRetryAndDebounce = summarizeDelayedJobs({
+      delayedTotal: 3,
+      repeatSchedulerCount: 1,
+      samples: [
+        {
+          jobId: "repeat:blobstorage-integration-job:1797304800000",
+          attemptsMade: "0",
+          repeatJobKey: "blobstorage-integration-job",
+        },
+        {
+          jobId: "repeat:blobstorage-integration-job:1797303600000",
+          attemptsMade: "2",
+          repeatJobKey: "blobstorage-integration-job",
+        },
+        {
+          jobId: "debounce-trace-123",
+          attemptsMade: null,
+          repeatJobKey: null,
+        },
+      ],
+    });
+    expect(cronWithRetryAndDebounce).toEqual({ scheduled: 1, retrying: 1 });
+    expect(
+      deriveBullMqQueueStatus({
+        category: "integrations",
+        waiting: 0,
+        active: 0,
+        delayed: 3,
+        scheduled: cronWithRetryAndDebounce.scheduled,
+        retrying: cronWithRetryAndDebounce.retrying,
+        failed: 0,
+        oldestWaitingAgeSeconds: null,
+      }),
+    ).toBe("warn");
+    expect(
+      deriveBullMqQueueStatus({
+        category: "ingestion",
+        waiting: 0,
+        active: 0,
+        delayed: 1,
+        scheduled: 0,
+        retrying: 0,
+        failed: 0,
+        oldestWaitingAgeSeconds: null,
+      }),
+    ).toBe("active");
+
+    const diagnosis = buildOpsDiagnosis({
+      cluster: {
+        generatedAt: "2026-12-03T01:00:00Z",
+        version: "4.86.0",
+        writeMode: "events_only",
+        uptimeSeconds: 3600,
+        webMemoryRssBytes: 128 * 1024 * 1024,
+        postgres: {
+          status: "ok",
+          latencyMs: 2,
+          totalConnections: 5,
+          maxConnections: 100,
+          connectionPercent: 5,
+          activeQueries: 1,
+          idleInTransaction: 0,
+          longestQuerySeconds: 0,
+          processes: [],
+        },
+        clickhouse: {
+          status: "ok",
+          latencyMs: 4,
+          version: "26.3",
+          hasEventsLast3m: true,
+          eventsLast1h: 50,
+          unfinishedMutations: 0,
+          failingMutations: 0,
+        },
+        redis: {
+          status: "ok",
+          latencyMs: 1,
+          usedMemoryBytes: 16 * 1024 * 1024,
+          maxMemoryBytes: 512 * 1024 * 1024,
+          memoryPercent: 3.1,
+          evictedKeys: 0,
+          connectedClients: 4,
+        },
+        eventPropagation: {
+          enabled: true,
+          lastRunStartedAt: "2026-12-03T00:59:00Z",
+          secondsSinceLastRun: 60,
+          lastProcessedPartition: "2026-12-03T00:58:00Z",
+          propagationDelaySeconds: 120,
+          thresholdSeconds: 900,
+          stuck: false,
+        },
+        backgroundMigrations: { status: "ok", items: [] },
+      },
+      hostStorage: { status: "unavailable" },
+      databaseStorage: {
+        clickhouse: {
+          status: "ok",
+          disks: [],
+          tables: [],
+          mutations: {
+            unfinishedCount: 0,
+            failingCount: 0,
+            oldestAgeSeconds: 0,
+          },
+        },
+        postgres: { status: "ok", databaseBytes: 1024, tables: [] },
+      },
+      queues: {
+        generatedAt: "2026-12-03T01:00:00Z",
+        status: "ok",
+        totals: {
+          queuesTotal: 2,
+          queuesWithBacklog: 0,
+          queuesWithFailures: 0,
+          waiting: 0,
+          active: 0,
+          delayed: 3,
+          scheduled: 2,
+          retrying: 1,
+          failed: 0,
+          maxWaitingAgeSeconds: null,
+        },
+        queues: [
+          {
+            queueName: "blobstorage-integration-queue",
+            category: "integrations",
+            shards: 1,
+            waiting: 0,
+            active: 0,
+            delayed: 2,
+            scheduled: 1,
+            retrying: 1,
+            failed: 0,
+            oldestWaitingAgeSeconds: null,
+            status: "warn",
+            recentFailures: [],
+          },
+          {
+            queueName: "event-propagation-queue",
+            category: "ingestion",
+            shards: 1,
+            waiting: 0,
+            active: 0,
+            delayed: 1,
+            scheduled: 1,
+            retrying: 0,
+            failed: 0,
+            oldestWaitingAgeSeconds: null,
+            status: "ok",
+            recentFailures: [],
+          },
+        ],
+      },
+    });
+
+    expect(diagnosis.overallStatus).toBe("warn");
+    expect(diagnosis.findings).toEqual([
+      expect.objectContaining({
+        code: "queues_retrying_jobs",
+        severity: "warn",
+        title: expect.stringContaining("blobstorage-integration-queue(1)"),
+      }),
+      expect.objectContaining({
+        code: "host_storage_unavailable",
+        severity: "info",
+      }),
+    ]);
+    expect(diagnosis.summaryText).toContain("延迟重试=1, 定时待触发=2");
   });
 });

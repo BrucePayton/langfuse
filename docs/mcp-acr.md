@@ -82,7 +82,7 @@ codex
 - **页面页签**：
   - **系统诊断**：置顶按严重度排序的 `findings` 预警清单，展示 Postgres 连接池与 `pg_stat_activity` 在线进程分布、ClickHouse 写入新鲜度与未完成 Mutation、Redis 内存与驱逐键、v4 事件同步延迟与后台迁移状态。
   - **存储与容量**：展示宿主机总盘与 Langfuse 数据卷双进度条、24 小时容量趋势曲线、净增速与预计满盘天数、Docker 各数据卷分卷明细，以及 ClickHouse `system.parts` 与 Postgres `pg_stat_user_tables` Top 表体积拆解。
-  - **队列与迁移**：实时汇总全部 BullMQ 分片队列的执行中 / 排队 / 延迟重试 / 失败（DLQ）任务数与最老等待时长，点击失败队列可查看脱敏 `failedReason`（不读取客户业务载荷）。
+  - **队列与迁移**：实时汇总全部 BullMQ 分片队列的执行中 / 排队 / 定时待触发（Cron 周期调度） / 延迟重试（失败退避 `attemptsMade > 0`） / 失败（DLQ）任务数与最老等待时长，点击失败队列可查看脱敏 `failedReason`（不读取客户业务载荷）。
   - **项目告警**：查看运维项目内业务告警规则的状态与当前严重度。
 
 所有 Inspect 接口均为纯只读查询，带并发信号量保护（繁忙时返回 `429 Retry-After: 5`）与单探针超时隔离，不会写入数据库或阻塞主业务事件循环。
@@ -124,7 +124,7 @@ sudo journalctl -u langfuse-storage-monitor.service -p warning --since today
 | --- | --- |
 | `inspectDeployment` | **首选运维诊断工具**。先读 `summaryText` 与按严重度排序的 `findings`：一次调用完成 Postgres 连接/进程、ClickHouse 写入新鲜度/Mutation、Redis 内存/驱逐、宿主机与数据库存储水位及队列积压巡检（`full: true` 获取完整历史与长报错）。 |
 | `getStorageStatus` | 读取宿主机存储快照（含 `warnPercent` / `criticalPercent`、`severity`、按占用排序的 `volumeBreakdown` 分卷明细、`growth` 小时净增速与预计满盘天数）；传 `includeDatabaseBreakdown: true` 可同时拉取 ClickHouse `system.disks`/`system.parts` 与 Postgres Top 表体积。 |
-| `inspectQueues` | 下钻排查 BullMQ 异步队列（默认 `state: "problem"` 只看异常/有失败队列，可按 `search` 过滤），返回各分片聚合计数、最老等待秒数及最近失败任务的脱敏 `failedReason`。 |
+| `inspectQueues` | 下钻排查 BullMQ 异步队列（默认 `state: "problem"` 只看有失败、失败退避重试或慢积压队列，可按 `search` 过滤），自动区分 `scheduled`（Cron 定时待触发）与 `retrying`（失败延迟重试），返回各分片聚合计数、最老等待秒数及最近失败任务的脱敏 `failedReason`。 |
 
 调用示例：
 
