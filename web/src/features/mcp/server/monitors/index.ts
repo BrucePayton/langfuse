@@ -10,7 +10,8 @@ import {
 
 export const monitorsFeature = {
   name: "alerts",
-  description: "Inspect and manage alert status in the current Langfuse project",
+  description:
+    "Inspect and manage alert status in the current Langfuse project",
   tools: [
     { definition: listMonitorsTool, handler: handleListMonitors },
     { definition: getMonitorTool, handler: handleGetMonitor },
